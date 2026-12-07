@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: freight
+      POSTGRES_USER: freight
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-freight}   # lokal default; serverdə .env-də güclü parol
+    ports: ["5433:5432"]     # əvvəl: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U freight -d freight"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  app:
+    profiles: ["app"]
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      DB_URL: jdbc:postgresql://db:5432/freight
+      DB_USER: freight
+      DB_PASSWORD: ${DB_PASSWORD:-freight}
+      # İlk super admin (yalnız boş bazada). Parolu .env faylında saxlayın, repoya yazmayın.
+      STAFF_ADMIN_EMAIL: ${STAFF_ADMIN_EMAIL:-admin@freight.local}
+      STAFF_ADMIN_PASSWORD: ${STAFF_ADMIN_PASSWORD:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:5174,http://localhost:5175}
+    ports: ["8080:8080"]
+    restart: unless-stopped
+    volumes:
+      # Firebase service account faylı (varsa): ./secrets/firebase.json → konteynerdə yalnız oxumaq üçün
+      - ./secrets:/run/secrets:ro
+  # Real yol mesafesi üçün (sonra): OSRM serveri, Azərbaycan xəritəsi və yük maşını profili ilə
+  # osrm:
+  #   image: osrm/osrm-backend
+  #   command: osrm-routed --algorithm mld /data/azerbaijan.osrm
+  #   volumes: ["./infra/osrm:/data"]
+  #   ports: ["5000:5000"]
+volumes:
+  pgdata:

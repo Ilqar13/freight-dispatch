@@ -1,0 +1,146 @@
+### Dispetçer tətbiqinə giriş (dev: admin@freight.local / Admin1234). Token {{staff}} dəyişəninə yazılır.
+POST http://localhost:8080/api/staff/login
+Content-Type: application/json
+
+{ "email": "admin@freight.local", "password": "Admin1234" }
+
+> {% client.global.set("staff", response.body.data.token); %}
+
+### Saytın məzmunu (girişsiz)
+GET http://localhost:8080/api/site
+
+### Redaktor: saytın məzmununu dəyiş
+PUT http://localhost:8080/api/site
+X-Staff-Token: {{staff}}
+Content-Type: application/json
+
+{ "companyName": "Freight Dispatch", "heroTitle": "Yükünüzü vaxtında çatdırırıq",
+  "services": [{ "title": "Soyuducu yük", "description": "Temperatur nəzarəti ilə" }], "phone": "+994 12 000 00 00" }
+
+### Yeni redaktor (SUPER_ADMIN və ya ADMIN)
+POST http://localhost:8080/api/staff/users
+X-Staff-Token: {{staff}}
+Content-Type: application/json
+
+{ "fullName": "Aysel Redaktor", "email": "editor@freight.local", "role": "EDITOR", "active": true, "password": "Editor123" }
+
+### Maşınlar (səhifələnmiş)
+GET http://localhost:8080/api/truck?status=FREE&page=0&size=50&sort=capacityTons,desc
+X-Staff-Token: {{staff}}
+
+### Yeni sifariş: 18 t quru yük, Şəki (təcili deyil)
+POST http://localhost:8080/api/order
+X-Staff-Token: {{staff}}
+Content-Type: application/json
+
+{ "customerName": "Nümunə MMC", "cargoType": "DRY_GOODS", "tons": 18,
+  "destAddress": "Şəki", "lat": 41.19, "lon": 47.17, "urgent": false }
+
+### Namizəd maşınlar və səbəblər (sifariş nömrəsi 1)
+POST http://localhost:8080/api/order/1/dispatch
+X-Staff-Token: {{staff}}
+
+### Avtomatik təyinat
+POST http://localhost:8080/api/order/1/assign
+X-Staff-Token: {{staff}}
+
+### Operator maşını özü seçir
+POST http://localhost:8080/api/order/1/assign
+X-Staff-Token: {{staff}}
+Content-Type: application/json
+
+{ "truckId": 2 }
+
+### GPS yeniləməsi
+PUT http://localhost:8080/api/truck/1/position
+X-Staff-Token: {{staff}}
+Content-Type: application/json
+
+{ "lat": 40.45, "lon": 49.80 }
+
+### Sürücü yola çıxır (IN_TRANSIT)
+PUT http://localhost:8080/api/order/1/status
+X-Staff-Token: {{staff}}
+Content-Type: application/json
+
+{ "status": "IN_TRANSIT" }
+
+### Sürücü reysi bitirir (DELIVERED — maşın avtomatik boşalır)
+PUT http://localhost:8080/api/order/1/status
+X-Staff-Token: {{staff}}
+Content-Type: application/json
+
+{ "status": "DELIVERED" }
+
+### Qəza: yük hovuza qaytarılır
+PUT http://localhost:8080/api/order/1/status
+X-Staff-Token: {{staff}}
+Content-Type: application/json
+
+{ "status": "CREATED", "reason": "Qəza" }
+
+### Maşını xidmətdən çıxar (qəza/nasazlıq)
+PUT http://localhost:8080/api/truck/1/status
+X-Staff-Token: {{staff}}
+Content-Type: application/json
+
+{ "status": "MAINTENANCE" }
+
+### Maşını xidmətə qaytar
+PUT http://localhost:8080/api/truck/1/status
+X-Staff-Token: {{staff}}
+Content-Type: application/json
+
+{ "status": "FREE" }
+
+### Yükü başqa sürücüyə ötür (köhnə maşın xidmətdən çıxarılır)
+POST http://localhost:8080/api/order/1/transfer
+X-Staff-Token: {{staff}}
+Content-Type: application/json
+
+{ "truckId": 2, "outOfService": true, "reason": "Yolda nasazlıq" }
+
+### Maşının aktiv reysləri (sürücü portalı)
+GET http://localhost:8080/api/truck/2/orders
+X-Staff-Token: {{staff}}
+
+
+### --- Sürücü portalı ---
+### Sürücü yarat (dispetçer)
+POST http://localhost:8080/api/drivers
+Content-Type: application/json
+
+{ "fullName": "Əli Məmmədov", "phone": "+994501234567", "email": "ali@test.az", "pin": "1234", "truckId": 1, "nationalId": "5ABC123", "birthDate": "1985-04-10", "licenseNumber": "AZE123456", "licenseCategories": "C,CE", "licenseExpiry": "2029-01-01" }
+
+### Giriş
+POST http://localhost:8080/api/driver/login
+Content-Type: application/json
+
+{ "email": "ali@test.az", "pin": "1234" }
+
+### Texniki problem (token-i yuxarıdakı cavabdan götür)
+POST http://localhost:8080/api/driver/orders/1/breakdown
+Content-Type: application/json
+X-Driver-Token: <token>
+
+{ "type": "ENGINE", "description": "Mühərrik qızdı" }
+
+### Nasazlıqlar (dispetçer)
+GET http://localhost:8080/api/incident?status=AWAITING_TRUCK
+X-Staff-Token: {{staff}}
+
+### ---- Reyestr (V103) ----
+### Müştəri qeydiyyatı
+POST http://localhost:8080/api/customer/register
+Content-Type: application/json
+
+{"customerType":"COMPANY","name":"Aztrade MMC","taxId":"1234567890","contactName":"Ali Əliyev","email":"info@aztrade.az","phone":"+994551112233","password":"Parol1234"}
+
+### Müştəri girişi
+POST http://localhost:8080/api/customer/login
+Content-Type: application/json
+
+{"email":"info@aztrade.az","password":"Parol1234"}
+
+### Dispetçer: təsdiq gözləyən müştərilər
+GET http://localhost:8080/api/customers?status=PENDING

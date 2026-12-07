@@ -1,0 +1,35 @@
+# Build
+target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# Sirlər — heç vaxt commit etməyin
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+application-local.yml
+# Firebase service account açarı (tam giriş verir!)
+*firebase-adminsdk*.json
+serviceAccount*.json
+firebase-service-account*.json
+secrets/
+
+# Loglar və müvəqqəti fayllar
+*.log
+logs/
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Yüklənən fayllar və lokal data
+uploads/
+infra/osrm/*.osrm*

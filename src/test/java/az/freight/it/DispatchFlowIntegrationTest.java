@@ -1,0 +1,82 @@
+package az.freight.it;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Sifarişin tam həyat dövrü: yaradılır → maşın təyin olunur → sürücü yola çıxır → çatdırır → maşın boşalır.
+ * Bölgə: Şəki–Zaqatala (başqa testlərin maşınları buraya düşmür).
+ */
+class DispatchFlowIntegrationTest extends IntegrationTestBase {
+
+    @Test
+    @DisplayName("Əl ilə təyinat, sürücünün yolu və çatdırılma; maşın yenidən boş olur")
+    void fullLifecycle() {
+        long truck = newTruck(41.20, 47.17);
+        String driverEmail = newDriver(truck);
+        long order = newOrder(41.21, 47.18, 41.63, 46.64);
+        assertThat(orderStatus(order)).isEqualTo("CREATED");
+
+        Resp assigned = ok(post("/api/order/" + order + "/assign", obj().put("truckId", truck), STAFF, adminToken()));
+        assertThat(assigned.data().path("truckId").asLong()).isEqualTo(truck);
+        assertThat(orderStatus(order)).isEqualTo("TRUCK_ASSIGNED");
+        assertThat(truckStatus(truck)).isEqualTo("BUSY");
+
+        // Eyni sifarişə ikinci təyinat olmaz
+        assertThat(post("/api/order/" + order + "/assign", obj().put("truckId", truck), STAFF, adminToken()).status())
+                .isEqualTo(409);
+        // Yola çıxmadan "çatdırıldı" olmaz
+        assertThat(put("/api/order/" + order + "/status", obj().put("status", "DELIVERED"), STAFF, adminToken()).status())
+                .isEqualTo(409);
+
+        String driver = driverLogin(driverEmail, "4321");
+        // Sürücüyə təyinat bildirişi gəlir (təyinatı dispetçer etdi)
+        awaitNotification("driver", DRIVER, driver, kindForOrder("ASSIGNED", order));
+        assertThat(ok(get("/api/driver/orders", DRIVER, driver)).data().toString()).contains("\"id\":" + order);
+
+        ok(post("/api/driver/orders/" + order + "/start", null, DRIVER, driver));
+        assertThat(orderStatus(order)).isEqualTo("IN_TRANSIT");
+        ok(post("/api/driver/orders/" + order + "/deliver", null, DRIVER, driver));
+        assertThat(orderStatus(order)).isEqualTo("DELIVERED");
+        assertThat(truckStatus(truck)).isEqualTo("FREE");
+
+        // Bağlanmış sifarişin statusu dəyişmir
+        assertThat(put("/api/order/" + order + "/status", obj().put("status", "CANCELLED"), STAFF, adminToken()).status())
+                .isEqualTo(409);
+
+        // Tarixçə: yaradıldı → təyin → yola çıxdı → çatdırıldı
+        String events = ok(get("/api/order/" + order + "/events", STAFF, adminToken())).data().toString();
+        assertThat(events).contains("CREATED", "ASSIGNED", "STARTED", "DELIVERED");
+    }
+
+    @Test
+    @DisplayName("Avtomatik təyinat yaxın boş maşını seçir; uyğun maşın yoxdursa 422")
+    void autoDispatch() {
+        long near = newTruck(41.00, 47.50);
+        newDriver(near);
+        long far = newTruck(41.30, 47.90);
+        newDriver(far);
+
+        long order = newOrder(41.01, 47.51, 41.10, 47.70);
+        Resp r = ok(post("/api/order/" + order + "/dispatch", null, STAFF, adminToken()));
+        assertThat(r.data().path("truckId").asLong()).isEqualTo(near);
+
+        // Maye yükü üçün sisternlər yoxdur → avtomatik təyinat alınmır
+        long liquid = ok(post("/api/order", orderBody(41.02, 47.52, 41.12, 47.72).put("cargoType", "LIQUID"),
+                STAFF, adminToken())).id();
+        assertThat(post("/api/order/" + liquid + "/dispatch", null, STAFF, adminToken()).status()).isEqualTo(422);
+        assertThat(orderStatus(liquid)).isEqualTo("CREATED");
+    }
+
+    @Test
+    @DisplayName("Sürücüsüz maşın təyinata yararlı deyil")
+    void truckWithoutDriverIsSkipped() {
+        long lonely = newTruck(40.75, 47.05);   // sürücü bağlanmayıb
+        long order = newOrder(40.76, 47.06, 40.90, 47.20);
+        assertThat(post("/api/order/" + order + "/assign", obj().put("truckId", lonely), STAFF, adminToken()).status())
+                .isBetween(400, 499);
+        assertThat(truckStatus(lonely)).isEqualTo("FREE");
+    }
+}

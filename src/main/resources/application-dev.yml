@@ -1,0 +1,21 @@
+# Yalnız lokal işləmə üçün: demo maşınlar, yumşaq GPS limiti, Swagger və metrics açıq
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed
+    # Baza əvvəl dev-siz qurulubsa, seed (V100) sonradan da tətbiq olunsun
+    out-of-order: true
+dispatch:
+  max-position-age-minutes: 525600
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always

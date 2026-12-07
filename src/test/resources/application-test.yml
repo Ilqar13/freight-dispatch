@@ -1,0 +1,31 @@
+# İnteqrasiya testləri (Testcontainers PostGIS). Baza ünvanı testdə dinamik verilir.
+spring:
+  flyway:
+    locations: classpath:db/migration      # demo seed yoxdur: hər test öz məlumatını yaradır
+staff:
+  bootstrap:
+    email: admin@freight.local
+    password: TestAdmin123                 # yalnız konteynerdəki müvəqqəti baza üçün
+rate-limit:
+  login-per-minute: 10000                  # testlər çox giriş edir; qeydiyyat limiti ayrıca yoxlanır
+  register-per-hour: 5
+dispatch:
+  max-position-age-minutes: 525600
+notifications:
+  mail:
+    enabled: false
+autopilot:
+  tick-seconds: 3600                     # testlər avtopilotu özləri işə salır
+
+push:
+  firebase:
+    enabled: false                         # testdə Firebase-ə qoşulmur
+
+assistant:
+  api-key: ""
+routing:
+  provider: haversine
+logging:
+  level:
+    root: WARN
+    az.freight: INFO

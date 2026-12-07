@@ -1,0 +1,34 @@
+# Produksiya. İşə salmaq: SPRING_PROFILES_ACTIVE=prod
+# Parollar və açarlar YALNIZ mühit dəyişənlərindən; burada default yoxdur, verilməsə tətbiq başlamır.
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  flyway:
+    locations: classpath:db/migration
+    out-of-order: false
+    # Tətbiq olunmuş miqrasiya faylı silinərsə dayansın (base-dəki "*:missing" yumşaltması prod-da yoxdur)
+    ignore-migration-patterns: "*:future"
+dispatch:
+  max-position-age-minutes: 15
+  require-driver: true
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+app:
+  cors:
+    allowed-origins: ${CORS_ORIGINS}
+server:
+  forward-headers-strategy: none   # IP-ni rate-limit.trusted-proxies ilə özümüz həll edirik
+  shutdown: graceful
