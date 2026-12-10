@@ -9,6 +9,7 @@ import lombok.Setter;
 
 /** Sifarişin serverdə saxlanan tarixçəsi (əvvəl brauzerin localStorage-ində idi). */
 @Entity
+@EntityListeners(az.freight.live.LiveEntityListener.class)
 @Table(name = "order_event")
 @Getter @Setter @NoArgsConstructor
 public class OrderEvent {

@@ -9,6 +9,7 @@ import lombok.Setter;
 
 /** Sürücü: e-poçt + PİN ilə daxil olur, bir maşına bağlıdır. */
 @Entity
+@EntityListeners(az.freight.live.LiveEntityListener.class)
 @Table(name = "driver")
 @Getter @Setter @NoArgsConstructor
 public class Driver {

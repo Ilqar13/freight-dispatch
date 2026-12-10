@@ -5,14 +5,20 @@ import az.freight.dto.*;
 import az.freight.entity.Customer;
 import az.freight.mapper.CustomerMapper;
 import az.freight.service.AssistantService;
+import az.freight.service.SpeechService;
+import az.freight.service.VoiceService;
 import az.freight.service.CustomerAuthService;
 import az.freight.service.CustomerService;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 /** Müştəri portalı. Qeydiyyat və giriş istisna olmaqla hamısı X-Customer-Token tələb edir. */
 @RestController
@@ -24,6 +30,8 @@ public class CustomerPortalController {
     private final CustomerService service;
     private final CustomerMapper mapper;
     private final AssistantService assistant;
+    private final SpeechService speech;
+    private final VoiceService voice;
 
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<CustomerDto>> register(@Valid @RequestBody CustomerRegisterDto dto) {
@@ -93,5 +101,32 @@ public class CustomerPortalController {
     public ResponseEntity<ApiResponse<AssistantResponse>> assistant(
             @RequestAttribute(CustomerAuthInterceptor.ATTR) Customer c, @Valid @RequestBody AssistantRequest req) {
         return ResponseEntity.ok(ApiResponse.ok(assistant.chat(c, req)));
+    }
+
+    /** Serverdə səs tanıma (Whisper) və səsləndirmə (Azure) qoşuludurmu. */
+    @GetMapping("/assistant/speech")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> speechStatus() {
+        return ResponseEntity.ok(ApiResponse.ok(Map.of(
+                "enabled", speech.enabled(),
+                "tts", voice.enabled(),
+                "voice", voice.voice())));
+    }
+
+    /** Köməkçinin cavabını səsləndirir (Azure, Azərbaycan dili) → audio/mpeg. */
+    @PostMapping(value = "/assistant/speak", produces = "audio/mpeg")
+    public ResponseEntity<byte[]> speak(@RequestAttribute(CustomerAuthInterceptor.ATTR) Customer c,
+                                        @RequestBody Map<String, String> body) {
+        byte[] mp3 = voice.speak("CUSTOMER:" + c.getId(), body == null ? null : body.get("text"));
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("audio/mpeg"))
+                .cacheControl(CacheControl.noStore())
+                .body(mp3);
+    }
+
+    /** Səs → mətn (Whisper, Azərbaycan dili). Mətn köməkçiyə adi mesaj kimi göndərilir. */
+    @PostMapping(value = "/assistant/transcribe", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<Map<String, Object>>> transcribe(
+            @RequestAttribute(CustomerAuthInterceptor.ATTR) Customer c, @RequestParam("audio") MultipartFile audio) {
+        return ResponseEntity.ok(ApiResponse.ok(Map.of("text", speech.transcribe("CUSTOMER:" + c.getId(), audio))));
     }
 }

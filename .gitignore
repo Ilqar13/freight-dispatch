@@ -33,3 +33,6 @@ Thumbs.db
 # Yüklənən fayllar və lokal data
 uploads/
 infra/osrm/*.osrm*
+
+# Whisper modeli (böyük fayl, serverdə ayrıca saxlanılır)
+stt-model/

@@ -12,6 +12,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
+@EntityListeners(az.freight.live.LiveEntityListener.class)
 @Table(name = "orders")
 @Getter @Setter @NoArgsConstructor
 public class Order {

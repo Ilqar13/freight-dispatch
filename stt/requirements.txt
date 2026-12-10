@@ -1,0 +1,6 @@
+faster-whisper==1.2.1
+# av 17+ faster-whisper 1.2.1-in səs oxuyucusu ilə uyğun deyil (metadata_errors parametri silinib)
+av==16.1.0
+fastapi==0.166.0
+uvicorn==0.56.0
+python-multipart==0.0.34

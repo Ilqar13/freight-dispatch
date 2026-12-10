@@ -10,6 +10,7 @@ import lombok.Setter;
 
 /** Müştəri (hüquqi və ya fiziki şəxs). Telefon + parol ilə daxil olur. */
 @Entity
+@EntityListeners(az.freight.live.LiveEntityListener.class)
 @Table(name = "customer")
 @Getter @Setter @NoArgsConstructor
 public class Customer {

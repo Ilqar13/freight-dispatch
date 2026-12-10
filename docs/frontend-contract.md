@@ -1,5 +1,7 @@
 # Freight Dispatch — Frontend ↔ Backend kontraktı
 
+> Mobil tətbiqlər (müştəri, sürücü) üçün ayrıca, daha qısa kontrakt: [`mobile-contract.md`](mobile-contract.md).
+
 Bu sənəd `freight-dispatch-frontend`in backend-dən nə gözlədiyini və backend-in nə verdiyini təsvir edir.
 Mənbə kimi kod götürülüb: `controller/*`, `dto/*`, `enums/*` (backend) və `apps/*/src`, `shared/` (frontend).
 
@@ -369,6 +371,45 @@ Bağlantı qopanda 1 s → 30 s artan fasilə ilə yenidən qoşulur. Zəng ikon
 Nginx arxasında `/notifications/stream` üçün `proxy_buffering off;` və `proxy_read_timeout 1h;` lazımdır.
 
 Swagger (`/swagger-ui.html`) yalnız `dev` profilində açıqdır.
+
+### Səslə sifariş (Whisper → köməkçi)
+
+| Metod | Yol | Cavab |
+|---|---|---|
+| GET | `/api/customer/assistant/speech` | `{ "enabled": true }`: serverdə Whisper qoşuludur |
+| POST | `/api/customer/assistant/transcribe` | multipart, sahə `audio` (webm/ogg/m4a/wav, ≤ 5 MB, ≤ 120 san) → `{ "text": "..." }` |
+| POST | `/api/customer/assistant/speak` | `{ "text": "..." }` → `audio/mpeg` (Azure, `az-AZ-BanuNeural`). Markdown/emoji təmizlənir, ≤ 1500 simvol |
+
+`GET .../speech` cavabında həm də `tts` (səsləndirmə qoşuludurmu) və `voice` var. `speak` dəqiqədə 20 sorğu ilə məhdudlaşır, eyni mətn yaddaşdan qaytarılır (pul xərcləmir).
+
+- `enabled: false` olanda frontend brauzerin öz tanımasına (`SpeechRecognition`, `az-AZ`) qayıdır.
+- Alınan mətn adi mesaj kimi `POST /api/customer/assistant`-a gedir: DeepSeek oxuyur, çatışmayanı soruşur, təsdiqdən sonra sifarişi yaradır.
+- Limit: istifadəçi başına dəqiqədə 10 səs. Xətalar: 413 (çox uzun), 422 (səs oxunmadı/eşidilmədi), 429, 503 (servis işləmir).
+- Köməkçi mesajı indi ən çox 4000 simvoldur (uzun zəng mətnləri üçün).
+
+### Canlı yeniləmə (`change` hadisəsi)
+
+Eyni SSE axını (`/api/{scope}/notifications/stream`) bildirişlərdən əlavə **`event: change`** göndərir. Bu, lentə yazılmır, yalnız "bu dəyişdi, yenilə" siqnalıdır:
+
+```json
+{ "entity": "ORDER", "id": 42, "orderId": 42, "truckId": null, "action": "UPDATED" }
+```
+
+| entity | nə vaxt | kim alır |
+|---|---|---|
+| `ORDER` | sifariş yarandı / status / ləğv | dispetçer, sifarişin müştərisi, **bütün sürücülər** (boş sifarişlər siyahısı) |
+| `ASSIGNMENT` | təyinat, qəbul, imtina, buraxma | dispetçer, müştəri, həmin maşının sürücüsü |
+| `ORDER_EVENT` | sifariş tarixçəsinə yeni qeyd | dispetçer, müştəri, sürücü |
+| `INCIDENT` | nasazlıq | dispetçer, müştəri, sürücü |
+| `TRUCK` | maşın dəyişdi (GPS mövqeyi daxil) | yalnız dispetçer |
+| `DRIVER` | sürücü profili / maşın bağlantısı | dispetçer, həmin sürücü |
+| `CUSTOMER` | qeydiyyat, təsdiq, profil | dispetçer, həmin müştəri |
+| `AUTOPILOT` | avtopilotun qərarı, qeyd, "əl ilə" | yalnız dispetçer |
+
+- Göndərmə tranzaksiya **uğurla bitəndən sonra** olur; geri qaytarılan dəyişiklik getmir.
+- Gövdədə şəxsi məlumat yoxdur. Səhifə təzə məlumatı öz tokeni ilə REST-dən çəkir (icazə orada yoxlanılır).
+- Frontend: `shared/live.js` → `useLiveRefresh(load, { entities, match, delay })`. Hadisələr `delay` (ms) pəncərəsində bir yükləməyə yığılır.
+- Bağlantı qopub yenidən qurulanda frontend özü `{ entity: '*' }` yayır: açıq səhifələrin hamısı yenilənir.
 
 ### Push bildirişləri (Firebase)
 

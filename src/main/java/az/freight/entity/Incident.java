@@ -10,6 +10,7 @@ import lombok.Setter;
 
 /** Texniki problem: sürücü bildirir, maşın dayandırılır, əvəzedici boş maşın çağırılır. */
 @Entity
+@EntityListeners(az.freight.live.LiveEntityListener.class)
 @Table(name = "incident")
 @Getter @Setter @NoArgsConstructor
 public class Incident {

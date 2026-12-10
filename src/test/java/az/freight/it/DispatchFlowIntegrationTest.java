@@ -1,5 +1,6 @@
 package az.freight.it;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -78,5 +79,18 @@ class DispatchFlowIntegrationTest extends IntegrationTestBase {
         assertThat(post("/api/order/" + order + "/assign", obj().put("truckId", lonely), STAFF, adminToken()).status())
                 .isBetween(400, 499);
         assertThat(truckStatus(lonely)).isEqualTo("FREE");
+    }
+
+    @Test
+    @DisplayName("Sürücü telefonundan GPS göndərir: maşının mövqeyi yenilənir; maşınsız sürücüyə 409")
+    void driverSendsPosition() {
+        long truck = newTruck(41.80, 44.70);
+        String driver = driverLogin(newDriver(truck), "4321");
+        ok(post("/api/driver/position", obj().put("lat", 41.8234).put("lon", 44.7876), DRIVER, driver));
+        JsonNode t = ok(get("/api/truck/" + truck, STAFF, adminToken())).data();
+        assertThat(t.path("lat").asDouble()).isEqualTo(41.8234);
+        assertThat(t.path("lon").asDouble()).isEqualTo(44.7876);
+        assertThat(post("/api/driver/position", obj().put("lat", 95).put("lon", 46), DRIVER, driver).status()).isEqualTo(400);
+        assertThat(post("/api/driver/position", obj().put("lat", 40).put("lon", 46), null, null).status()).isEqualTo(401);
     }
 }

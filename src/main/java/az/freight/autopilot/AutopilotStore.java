@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import az.freight.live.LiveChange;
+import az.freight.live.LiveFeed;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
@@ -65,6 +67,7 @@ public class AutopilotStore {
     public void decide(long orderId, String action, Long truckId, Double score, String reason) {
         jdbc.update("INSERT INTO autopilot_decision (order_id, action, truck_id, score, reason) VALUES (?, ?, ?, ?, ?)",
                 orderId, action, truckId, score, cut(reason, 500));
+        LiveFeed.record(LiveChange.of("AUTOPILOT", orderId, orderId, truckId, action));
     }
 
     public Optional<Decision> last(long orderId) {
@@ -117,11 +120,16 @@ public class AutopilotStore {
     // ------------------------------------------------------------------ sifariş və təyinat
 
     public void note(long orderId, String note) {
-        jdbc.update("UPDATE orders SET autopilot_note = ? WHERE id = ?", cut(note, 300), orderId);
+        // Hər dəqiqə eyni qeyd yazılır: yalnız həqiqətən dəyişəndə ekranlara xəbər ver
+        String text = cut(note, 300);
+        int n = jdbc.update("UPDATE orders SET autopilot_note = ? WHERE id = ? AND autopilot_note IS DISTINCT FROM ?",
+                text, orderId, text);
+        if (n > 0) LiveFeed.record(LiveChange.of("AUTOPILOT", orderId, orderId, null, "NOTE"));
     }
 
     public void manualOnly(long orderId, boolean manual) {
         jdbc.update("UPDATE orders SET manual_only = ? WHERE id = ?", manual, orderId);
+        LiveFeed.record(LiveChange.of("AUTOPILOT", orderId, orderId, null, "MANUAL"));
     }
 
     /** Avtopilotun baxmalı olduğu sifarişlər: gözləyir, "əl ilə" deyil; təcililər və köhnələr əvvəl. */

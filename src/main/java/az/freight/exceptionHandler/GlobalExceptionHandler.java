@@ -3,6 +3,7 @@ package az.freight.exceptionHandler;
 import az.freight.dto.ApiResponse;
 import az.freight.exception.ApiException;
 import az.freight.exception.ResourceNotFoundException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Locale;
@@ -31,7 +32,11 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(ApiException.class)
-    public ResponseEntity<ApiResponse<Void>> handleApi(ApiException ex) {
+    public ResponseEntity<ApiResponse<Void>> handleApi(ApiException ex, HttpServletRequest request) {
+        if (isEventStream(request)) {
+            // SSE (text/event-stream) sorğusuna JSON yazmaq olmur: yalnız status (401/403/...), gövdəsiz
+            return ResponseEntity.status(ex.status()).build();
+        }
         return ResponseEntity.status(ex.status()).body(ApiResponse.error(ex.getMessage()));
     }
 
@@ -115,5 +120,11 @@ public class GlobalExceptionHandler {
     private static boolean isEventStream(HttpServletResponse response) {
         String type = response == null ? null : response.getContentType();
         return type != null && type.startsWith("text/event-stream");
+    }
+
+    private static boolean isEventStream(HttpServletRequest request) {
+        String accept = request.getHeader("Accept");
+        return (accept != null && accept.contains("text/event-stream"))
+                || request.getRequestURI().endsWith("/stream");
     }
 }

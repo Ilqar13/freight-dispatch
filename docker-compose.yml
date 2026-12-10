@@ -34,6 +34,19 @@ services:
     volumes:
       # Firebase service account faylı (varsa): ./secrets/firebase.json → konteynerdə yalnız oxumaq üçün
       - ./secrets:/run/secrets:ro
+  # Səs → mətn (Whisper, Azərbaycan dili). İstəyə bağlı: docker compose --profile app --profile stt up -d
+  # Model qovluğu: ./stt-model/whisper-az (stt/convert_model.py ilə hazırlanır). Port internetə açılmır.
+  stt:
+    profiles: ["stt"]
+    build: ./stt
+    environment:
+      STT_KEY: ${STT_KEY:-}
+      STT_THREADS: ${STT_THREADS:-2}
+      STT_MODEL_DIR: /models/whisper-az
+    volumes:
+      - ./stt-model:/models:ro
+    mem_limit: 1200m
+    restart: unless-stopped
   # Real yol mesafesi üçün (sonra): OSRM serveri, Azərbaycan xəritəsi və yük maşını profili ilə
   # osrm:
   #   image: osrm/osrm-backend

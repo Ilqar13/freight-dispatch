@@ -184,6 +184,18 @@ public class DriverPortalService {
 
     // ------------------------------------------------------------------ köməkçilər
 
+    /**
+     * Sürücünün telefonundan gələn GPS mövqeyi → onun maşınının mövqeyi.
+     * Avtopilot və "ən yaxın maşın" axtarışı bu mövqeyə və onun təzəliyinə (dispatch.max-position-age-minutes) baxır.
+     */
+    @Transactional
+    public void updatePosition(Driver driver, az.freight.dto.PositionUpdateDto p) {
+        Truck t = requireTruck(driver);
+        t.setLat(p.getLat());
+        t.setLon(p.getLon());
+        t.setPositionUpdatedAt(java.time.Instant.now());
+    }
+
     private Truck requireTruck(Driver d) {
         if (d.getTruckId() == null) {
             throw new ApiException(HttpStatus.CONFLICT, "Sizə maşın bağlanmayıb, dispetçerlə əlaqə saxlayın");

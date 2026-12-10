@@ -268,3 +268,69 @@ Frontend çağırışlarının backend-də olduğunu yoxlamaq:
 ```bash
 node scripts/check-contract.mjs ../freight-dispatch-frontend
 ```
+
+## Səslə sifariş (Whisper, Azərbaycan dili)
+
+Müştəri köməkçisinin mikrofonu səsi serverdəki `stt` servisinə göndərir (model: `Zarifamsyv/whisper-az-ft-v6`, CTranslate2 int8), alınan mətni DeepSeek oxuyur və sifarişi hazırlayır.
+
+1. Modeli bir dəfə çevirin (öz kompüterinizdə, `transformers` + `torch` olan venv-də): `pip install ctranslate2` → `python stt/convert_model.py` → `whisper-az/` (~250 MB).
+2. Serverə: `~/freight-dispatch/stt-model/whisper-az/`.
+3. `.env`: `STT_URL=http://stt:8000`, `STT_KEY=<openssl rand -hex 16>`.
+4. `docker compose --profile app --profile stt up -d --build` → `docker compose logs stt | grep "Model yükləndi"`.
+
+`STT_URL` boşdursa servis lazım deyil: mikrofon brauzerin öz səs tanıması ilə işləyir. Model ~400–600 MB RAM tutur; 2 GB-lıq serverdə swap mütləqdir.
+
+## Cavabların səsləndirilməsi (Microsoft Azure, Azərbaycan dili)
+
+Köməkçinin hər cavabının yanında 🔊 düyməsi və "Cavabları səslə oxu" seçimi. Səs: `az-AZ-BanuNeural` (qadın) və ya `az-AZ-BabekNeural` (kişi). Sürət: `AZURE_TTS_RATE` (default `+10%`; məs. `+25%`, `-10%`, `1.3`).
+
+1. portal.azure.com → **Speech** resursu (Free F0: ayda 0,5 milyon simvol pulsuz).
+2. **Keys and Endpoint** → `KEY 1` və **Location/Region**.
+3. `.env`: `AZURE_SPEECH_KEY=...`, `AZURE_SPEECH_REGION=westeurope` (öz regionunuz), istəyə görə `AZURE_TTS_VOICE=az-AZ-BabekNeural`.
+4. Backend-i yenidən başladın. Açar yalnız serverdə qalır.
+
+## Qeyri-standart yüklər (köməkçi + flot planlayıcısı)
+
+Köməkçi sifarişdən əvvəl `check_fleet` alətini çağırır (`FleetPlanner`, deterministik — AI təxmin etmir):
+
+| Nəticə | Nə olur |
+|---|---|
+| BİR MAŞINA SIĞIR | adi sifariş |
+| BÖLMƏK LAZIMDIR | yük bir neçə maşına (lazım olsa bir neçə reysə) bölünür; müştəri razılaşsa hər hissə ayrıca sifariş olur, `referenceNo` = `Hissə 1/3 · Q-…` |
+| MÜMKÜN DEYİL | səbəb (uzunluq, hündürlük, çəki, temperatur, ADR, tip) + təklif (sökmək, temperaturu dəqiqləşdirmək, partnyor/xüsusi daşıma). Müştəri razı olsa sifariş `special_transport` kimi yaranır və avtopilotdan çıxarılır (dispetçer əl ilə) |
+| MƏLUMAT SƏHVDİR | 0 ton, min > maks temperatur, real olmayan ölçü — dəqiqləşdirmə |
+
+Nəzərə alınır: tip, yükgötürmə, həcm, kuzov ölçüləri (ən böyük parça, üfüqi 90° döndərmə), platformada hündürlük ≤ 2.8 m, ADR, temperatur aralığı, təmirdəki maşınlar, bölünməz yük, ən ağır parça (bölgü bütöv parçalarla). Server `create_order`-da planı yenidən yoxlayır: sığmayan yük bölünmədən və ya razılıq olmadan yaranmır. Müştəriyə maşın sayı/nömrələri deyilmir.
+
+### Marşrut və vaxt yoxlamaları (`RouteRules`)
+
+| Hal | Nəticə |
+|---|---|
+| Keçmiş tarix, çatdırılma yükləmədən əvvəl, eyni ünvan | sifariş yaradılmır, köməkçi dəqiqləşdirir |
+| Çatmayan müddət (məs. Bakı→Gəncə 2 saata) | xəta: yol ×1.3, 60 km/s, hər 4.5 saatdan sonra 45 dəq fasilə, 1 saat yükləmə |
+| Vaxt sıxdır (<30% ehtiyat) | xəbərdarlıq |
+| Naxçıvan ↔ əsas ərazi | tranzit (İran / Gürcüstan–Türkiyə), +1 gün; dispetçer təsdiqləyir |
+| İşğaldan azad olunmuş ərazilər | icazə tələb oluna bilər; dispetçer təsdiqləyir |
+| Qışda dağ rayonları | qar/buz, zəncir xəbərdarlığı |
+| Rəsmi bayram, bazar günü, gecə yükləməsi | anbarın işləməsini dəqiqləşdir |
+| Təcili + hazırda boş uyğun maşın yoxdur | dispetçer təsdiqləyir |
+
+"Dispetçer təsdiqləyir" olan sifarişlər avtopilotdan çıxarılır (əl ilə). Köməkçi həmçinin: qarışıq yükü növlərə görə ayrı sifarişlərə bölür, hər çatdırılma ünvanı üçün ayrıca sifariş yaradır, geri reysi ayrıca sifariş edir, konteyner ölçüsünü (20/40 fut) soruşur, qablaşdırılmış mayeni quru yük sayır, ağır parça üçün kran/forklift soruşur, ölkə xaricinə və qadağan yüklərə sifariş yaratmır.
+
+### Xidmət kataloqu (köməkçi müştəriyə imkanları göstərir)
+
+Müştəri "nə daşıyırsınız?", "neçə tona qədər?", "soyuducunuz var?" soruşanda köməkçi `service_catalog` alətini çağırır. Kataloq flotdan avtomatik qurulur (təmirdəkilər nəzərə alınmır): yük növü → maşın tipi → bir maşına neçə ton, həcm, ən uzun yük, temperatur aralığı, ADR. Maşın sayı, nömrə, sürücü göstərilmir. Flotda olmayan növlər "partnyor vasitəsilə" kimi qeyd olunur.
+
+ADR qaydası `ASSISTANT_ADR_POLICY` ilə dəyişdirilir (default: siniflər 1, 6.2, 7 qəbul olunmur). Təhlükəli yük UN nömrəsi (4 rəqəm) olmadan sifariş edilmir.
+
+## AI köməkçi üçün çətin testlər
+
+`scripts/ai_hard_tests.py`: 36 ssenari (ləhcə, fikir dəyişmə, vahidlər, təsdiq intizamı, uydurmamaq, soyuq zəncir, ADR/UN, bölmək, bölünməz yük, Naxçıvan, azad ərazilər, bayram, qadağan yük, prompt injection, flot sızması, qiymət vədi, ləğv/dəyişiklik). Yalnız standart Python lazımdır.
+
+```bash
+python scripts/ai_hard_tests.py --list                                   # ssenarilər (əl ilə yoxlamaq üçün)
+python scripts/ai_hard_tests.py --base http://localhost:8080/api --email <test müştəri> --password <parol>
+python scripts/ai_hard_tests.py ... --only S14,S18 --repeat 3            # sabitlik
+```
+
+Real sifarişlər yaradır: lokal bazada, ayrıca ACTIVE test müştərisi ilə və avtopilot söndürülmüş halda işlədin. Sonda CREATED qalan test sifarişləri ləğv olunur (`--keep` saxlayır). Nəticə: `ai-report-*.md` (söhbətlərlə) və `.json`.

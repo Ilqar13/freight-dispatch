@@ -62,6 +62,33 @@ public class NotificationHub {
         }
     }
 
+    /**
+     * Canlı yeniləmə siqnalı ("change" hadisəsi): məlumat yox, yalnız nəyin dəyişdiyi (növ + id).
+     * Səhifə bunu alıb öz icazəsi ilə REST-dən təzə məlumatı çəkir. Bildiriş lentinə yazılmır.
+     */
+    public void publishChange(RecipientType type, Long recipientId, Object change) {
+        Set<SseEmitter> set = channels.get(key(type, recipientId));
+        if (set != null) sendChange(set, change);
+    }
+
+    /** Bu növün bütün qoşulmuş istifadəçilərinə (məs. yeni sifariş → bütün sürücülərin "boş sifarişlər" siyahısı). */
+    public void publishChangeToAll(RecipientType type, Object change) {
+        String prefix = type.name() + ":";
+        channels.forEach((k, set) -> {
+            if (k.startsWith(prefix)) sendChange(set, change);
+        });
+    }
+
+    private void sendChange(Set<SseEmitter> set, Object change) {
+        for (SseEmitter e : set) {
+            try {
+                e.send(SseEmitter.event().name("change").data(change, MediaType.APPLICATION_JSON));
+            } catch (IOException | IllegalStateException ex) {
+                set.remove(e);
+            }
+        }
+    }
+
     /** 25 saniyədən bir boş sətir: proxy-lər bağlantını bağlamasın, ölü bağlantılar təmizlənsin. */
     @Scheduled(fixedDelay = 25, timeUnit = TimeUnit.SECONDS)
     void heartbeat() {

@@ -9,6 +9,7 @@ import az.freight.dto.DriverLoginRequest;
 import az.freight.dto.DriverLoginResponse;
 import az.freight.dto.DriverOrderDto;
 import az.freight.dto.IncidentDto;
+import az.freight.dto.PositionUpdateDto;
 import az.freight.entity.Driver;
 import az.freight.service.DriverAuthService;
 import az.freight.service.DriverPortalService;
@@ -111,6 +112,14 @@ public class DriverPortalController {
     public ResponseEntity<ApiResponse<Void>> pickup(
             @RequestAttribute(DriverAuthInterceptor.ATTR) Driver driver, @PathVariable Long id) {
         portal.cargoPickedUp(driver, id);
+        return ResponseEntity.ok(ApiResponse.ok("OK", null));
+    }
+
+    /** Telefonun GPS-i: { lat, lon }. Tətbiq açıq olanda 1–2 dəqiqədən bir (və ya 200 m hərəkətdə) göndərilir. */
+    @PostMapping("/position")
+    public ResponseEntity<ApiResponse<Void>> position(@RequestAttribute(DriverAuthInterceptor.ATTR) Driver driver,
+                                                      @Valid @RequestBody PositionUpdateDto body) {
+        portal.updatePosition(driver, body);
         return ResponseEntity.ok(ApiResponse.ok("OK", null));
     }
 

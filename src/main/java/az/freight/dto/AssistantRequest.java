@@ -22,7 +22,7 @@ public class AssistantRequest {
         @Pattern(regexp = "user|assistant")
         private String role;
         @NotBlank
-        @Size(max = 2000)
+        @Size(max = 4000)
         private String content;
     }
 }

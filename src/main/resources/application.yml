@@ -1,6 +1,10 @@
 spring:
   application:
     name: freight-dispatch
+  servlet:
+    multipart:                    # səs faylları (köməkçinin mikrofonu)
+      max-file-size: 6MB
+      max-request-size: 7MB
   mail:                           # e-poçt bildirişləri (notifications.mail.enabled=true olanda)
     host: ${MAIL_HOST:}
     port: ${MAIL_PORT:587}
@@ -54,11 +58,24 @@ app:
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:5174,http://localhost:5175}
 
+tts:                              # mətn → səs (köməkçinin cavabları). Açar boşdursa söndürülüb
+  azure:
+    key: ${AZURE_SPEECH_KEY:}
+    region: ${AZURE_SPEECH_REGION:}          # məs. westeurope, swedencentral
+    voice: ${AZURE_TTS_VOICE:az-AZ-BanuNeural}   # qadın səsi; kişi: az-AZ-BabekNeural
+    rate: ${AZURE_TTS_RATE:+10%}                 # oxuma sürəti: +20%, -10%, 1.3, fast (normal: 0%)
+
+stt:                              # səs → mətn (Whisper, Azərbaycan dili). URL boşdursa brauzerin öz tanıması işləyir
+  url: ${STT_URL:}                # docker-compose: http://stt:8000
+  key: ${STT_KEY:}
+
 assistant:                        # müştəri köməkçisi. Açar yalnız mühit dəyişənindən oxunur
   provider: ${ASSISTANT_PROVIDER:anthropic}   # anthropic | deepseek
   api-key: ${ASSISTANT_API_KEY:${DEEPSEEK_API_KEY:${ANTHROPIC_API_KEY:}}}
   model: ${ASSISTANT_MODEL:}                  # boş = provayderin standart modeli
   api-url: ${ASSISTANT_API_URL:}
+  # Müştəriyə deyilən ADR (təhlükəli yük) qaydası — şirkətin öz siyasətinə görə dəyişin
+  adr-policy: ${ASSISTANT_ADR_POLICY:UN nömrəsi ilə qəbul olunur. Qəbul etmədiyimiz siniflər — 1 (partlayıcı), 6.2 (yoluxucu), 7 (radioaktiv)}
 
 rate-limit:                       # IP üzrə sorğu limiti (giriş, qeydiyyat). Yaddaşdadır: bir instans üçün
   enabled: true
