@@ -11,6 +11,7 @@ public class TruckMapper {
         if (e == null) return null;
         TruckDto d = new TruckDto();
         d.setId(e.getId());
+        d.setVersion(e.getVersion());
         d.setPlate(e.getPlate());
         d.setType(e.getType());
         d.setCapacityTons(e.getCapacityTons());

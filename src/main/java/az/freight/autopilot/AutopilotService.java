@@ -154,7 +154,7 @@ public class AutopilotService {
         }
 
         // AUTO: təyin et və sürücüdən təsdiq gözlə
-        AssignmentDto a = dispatch.assign(orderId, best.getTruckId(), ACTOR);
+        AssignmentDto a = dispatch.assignCandidate(orderId, best, ACTOR);   // yenidən sıralamadan
         store.setDeadline(a.getId(), now.plus(Duration.ofMinutes(s.confirmMinutes())));
         store.decide(orderId, "ASSIGNED", best.getTruckId(), best.getScore(), summary + alternatives);
         store.note(orderId, null);

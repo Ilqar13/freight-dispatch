@@ -185,7 +185,7 @@ public abstract class IntegrationTestBase {
         return id;
     }
 
-    /** Maşına bağlı sürücü. Qaytarır: giriş e-poçtu (PİN həmişə 4321). */
+    /** Maşına bağlı sürücü. Qaytarır: giriş e-poçtu (PİN həmişə 654321). */
     protected String newDriver(long truckId) {
         int n = next();
         String email = "driver" + n + "@it.local";
@@ -198,7 +198,7 @@ public abstract class IntegrationTestBase {
                 .put("experienceYears", 10)
                 .put("email", email)
                 .put("phone", String.format("+99455%07d", n))
-                .put("pin", "4321")
+                .put("pin", "654321")
                 .put("truckId", truckId);
         ok(post("/api/drivers", d, STAFF, adminToken()));
         return email;

@@ -18,6 +18,12 @@ public class PositionFreshnessFilter implements TruckFilter {
         this.props = props;
     }
 
+    /** Sürücü/dispetçer maşını özü seçəndə köhnə GPS onu bloklamasın: bu yalnız "ən yaxın" sıralaması üçündür. */
+    @Override
+    public boolean appliesToChosenTruck() {
+        return false;
+    }
+
     @Override
     public Optional<String> reject(Truck truck, Order order) {
         Duration age = Duration.between(truck.getPositionUpdatedAt(), Instant.now());

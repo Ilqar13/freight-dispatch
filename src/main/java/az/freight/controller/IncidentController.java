@@ -1,6 +1,7 @@
 package az.freight.controller;
 
-import az.freight.config.StaffAuthInterceptor;
+import org.springframework.security.access.prepost.PreAuthorize;
+import az.freight.security.AuthAttributes;
 import az.freight.dto.ApiResponse;
 import az.freight.dto.IncidentAssignRequest;
 import az.freight.dto.IncidentDto;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 
 /** Dispetçer üçün nasazlıqlar: siyahı və əvəzedici maşını əllə təyin etmək. */
 @RestController
+@PreAuthorize("hasRole('DISPATCHER')")
 @RequestMapping("/api/incident")
 @RequiredArgsConstructor
 public class IncidentController {
@@ -43,7 +45,7 @@ public class IncidentController {
     @PostMapping("/{id}/assign")
     public ResponseEntity<ApiResponse<IncidentDto>> assign(
             @PathVariable Long id, @Valid @RequestBody IncidentAssignRequest body,
-            @RequestAttribute(name = StaffAuthInterceptor.ACTOR, required = false) String user) {
+            @RequestAttribute(name = AuthAttributes.ACTOR, required = false) String user) {
         return ResponseEntity.ok(ApiResponse.ok("Assigned", service.assignManually(id, body.getTruckId(), user)));
     }
 }

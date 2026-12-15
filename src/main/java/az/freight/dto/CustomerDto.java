@@ -25,4 +25,7 @@ public class CustomerDto {
     private Instant createdAt;
     /** Dispetçer siyahısı üçün: müştərinin sifariş sayı. */
     private Long orderCount;
+
+    /** Optimistic locking: redaktədə geri göndərin; başqası dəyişibsə 409. */
+    private Long version;
 }

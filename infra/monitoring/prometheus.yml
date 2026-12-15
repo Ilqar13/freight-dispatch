@@ -1,0 +1,11 @@
+# Prometheus: hər 15 saniyədə backend-in metriklərini toplayır.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: freight
+    metrics_path: /actuator/prometheus
+    # Lokal (backend IntelliJ-də, Prometheus Docker-də): host.docker.internal:8080
+    # Server (hər ikisi docker compose-da): app:8080 — docker-compose.yml "monitoring" profili bunu özü qoşur
+    static_configs:
+      - targets: ['host.docker.internal:8080']

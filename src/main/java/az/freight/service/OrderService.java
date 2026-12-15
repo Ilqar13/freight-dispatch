@@ -195,25 +195,9 @@ public class OrderService {
      */
     @Transactional(readOnly = true)
     public List<OrderDto> activeForTruck(Long truckId) {
-        Map<Long, Order> active = new LinkedHashMap<>();
-        for (Assignment a : assignments.findByTruckIdOrderByIdDesc(truckId)) {
-            if (active.containsKey(a.getOrderId())) {
-                continue;
-            }
-            Assignment latest = assignments.findTopByOrderIdOrderByIdDesc(a.getOrderId()).orElse(null);
-            if (latest == null || !latest.getTruckId().equals(truckId)) {
-                continue;
-            }
-            Order order = repository.findById(a.getOrderId()).orElse(null);
-            if (order == null) {
-                continue;
-            }
-            if (order.getStatus() == OrderStatus.TRUCK_ASSIGNED || order.getStatus() == OrderStatus.IN_TRANSIT
-                    || order.getStatus() == OrderStatus.BREAKDOWN) {
-                active.put(order.getId(), order);
-            }
-        }
-        return active.values().stream().map(mapper::toDto).toList();
+        return repository.findActiveForTruck(truckId,
+                        List.of(OrderStatus.TRUCK_ASSIGNED, OrderStatus.IN_TRANSIT, OrderStatus.BREAKDOWN))
+                .stream().map(mapper::toDto).toList();
     }
 
     /** Hansı statusdan hansına keçidə icazə var. */

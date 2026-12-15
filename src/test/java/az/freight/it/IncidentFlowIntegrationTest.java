@@ -16,9 +16,9 @@ class IncidentFlowIntegrationTest extends IntegrationTestBase {
     @DisplayName("Nasazlıqda əvəzedici avtomatik təyin olunur, yük götürülür və çatdırılır")
     void breakdownAndReplacement() {
         long broken = newTruck(38.75, 48.85);
-        String driverA = driverLogin(newDriver(broken), "4321");
+        String driverA = driverLogin(newDriver(broken), "654321");
         long rescue = newTruck(38.80, 48.80);
-        String driverB = driverLogin(newDriver(rescue), "4321");
+        String driverB = driverLogin(newDriver(rescue), "654321");
 
         long order = newOrder(38.76, 48.86, 39.20, 48.50);
         ok(post("/api/order/" + order + "/assign", obj().put("truckId", broken), STAFF, adminToken()));

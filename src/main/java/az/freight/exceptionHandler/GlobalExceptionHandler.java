@@ -1,5 +1,7 @@
 package az.freight.exceptionHandler;
 
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import az.freight.dto.ApiResponse;
 import az.freight.exception.ApiException;
 import az.freight.exception.ResourceNotFoundException;
@@ -15,7 +17,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -25,6 +31,8 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    /** Unikal sahə təkrarlananda (nömrə, VIN, e-poçt, FİN...). Frontend bu mətnə görə xüsusi mesaj göstərə bilər. */
+    public static final String DUPLICATE = "Bu dəyər artıq mövcuddur";
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ApiResponse<Void>> handleResourceNotFound(ResourceNotFoundException ex) {
@@ -40,22 +48,35 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(ex.status()).body(ApiResponse.error(ex.getMessage()));
     }
 
+    /** @PreAuthorize rəddi controller daxilində baş verir — ümumi 500 handler-inə düşməsin. */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDenied(AccessDeniedException ex, HttpServletRequest request) {
+        if (isEventStream(request)) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error("Bu bölməyə icazəniz yoxdur"));
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnauthenticated(AuthenticationException ex, HttpServletRequest request) {
+        if (isEventStream(request)) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.error("Giriş tələb olunur"));
+    }
+
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<ApiResponse<Void>> handleNoResource(NoResourceFoundException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(ApiResponse.error("The page you requested could not be found."));
+                .body(ApiResponse.error("Belə ünvan yoxdur"));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiResponse<Void>> handleBadJson(HttpMessageNotReadableException ex) {
         log.warn("Bad JSON: {}", ex.getMessage());
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error("Invalid JSON"));
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error("Sorğunun JSON formatı səhvdir"));
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error("Invalid value for parameter: " + ex.getName()));
+                .body(ApiResponse.error("Parametrin dəyəri yanlışdır: " + ex.getName()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
@@ -74,7 +95,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     public ResponseEntity<ApiResponse<Void>> handleOptimisticLock(ObjectOptimisticLockingFailureException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(ApiResponse.error("Qeyd başqa sorğu tərəfindən dəyişdirilib, yenidən cəhd edin"));
+                .body(ApiResponse.error(az.freight.service.Versions.STALE));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
@@ -82,10 +103,29 @@ public class GlobalExceptionHandler {
         String msg = ex.getMostSpecificCause() != null ? ex.getMostSpecificCause().getMessage() : ex.getMessage();
         String lower = msg == null ? "" : msg.toLowerCase();
         if (lower.contains("duplicate") || lower.contains("unique")) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error("Duplicate value"));
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(DUPLICATE));
         }
         log.warn("Integrity violation: {}", msg);
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error("Data integrity violation"));
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error("Məlumat bazanın qaydalarına uyğun deyil (əlaqəli qeyd və ya məcburi sahə)"));
+    }
+
+    /** Məs. brauzerdə POST endpointini açmaq (GET): 500 yox, 405. */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMethod(HttpRequestMethodNotSupportedException ex) {
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .body(ApiResponse.error("Bu ünvan " + ex.getMethod() + " metodunu qəbul etmir"
+                        + (ex.getSupportedHttpMethods() == null ? "" : " (gözlənilən: " + ex.getSupportedHttpMethods() + ")")));
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMediaType(HttpMediaTypeNotSupportedException ex) {
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+                .body(ApiResponse.error("Content-Type dəstəklənmir: " + ex.getContentType() + " (application/json göndərin)"));
+    }
+
+    @ExceptionHandler({MissingServletRequestParameterException.class, MissingServletRequestPartException.class})
+    public ResponseEntity<ApiResponse<Void>> handleMissing(Exception ex) {
+        return ResponseEntity.badRequest().body(ApiResponse.error("Sorğuda lazım olan sahə yoxdur: " + ex.getMessage()));
     }
 
     @ExceptionHandler(Exception.class)
@@ -97,7 +137,7 @@ public class GlobalExceptionHandler {
             return null;   // heç nə yazılmır
         }
         log.error("Unhandled exception", ex);
-        return ResponseEntity.internalServerError().body(ApiResponse.error("Internal error"));
+        return ResponseEntity.internalServerError().body(ApiResponse.error("Serverdə gözlənilməz xəta baş verdi, bir az sonra yenidən cəhd edin"));
     }
 
     /** Səbəblər zəncirində "bağlantı qırıldı" tipli xəta varmı (Windows, Linux, Tomcat, Spring adları). */

@@ -1,5 +1,6 @@
 package az.freight.autopilot;
 
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import az.freight.enums.OrderEventType;
 import az.freight.event.OrderEventLoggedEvent;
 import java.time.Instant;
@@ -35,6 +36,7 @@ public class AutopilotRunner {
         this.store = store;
     }
 
+    @SchedulerLock(name = "autopilot-tick", lockAtMostFor = "PT10M", lockAtLeastFor = "PT5S")
     @Scheduled(fixedDelayString = "${autopilot.tick-seconds:60}", initialDelayString = "${autopilot.tick-seconds:60}",
             timeUnit = TimeUnit.SECONDS)
     public void tick() {

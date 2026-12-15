@@ -76,9 +76,9 @@ class AutopilotIntegrationTest extends IntegrationTestBase {
     @DisplayName("AUTO: ən yaxın maşını özü təyin edir; sürücü qəbul etməsə növbətiyə keçir; hamısı imtina etsə dispetçerə qaytarır")
     void autoAssignTimeoutDeclineHandBack() {
         long near = newTruck(41.10, 45.40);
-        String driverNear = driverLogin(newDriver(near), "4321");
+        String driverNear = driverLogin(newDriver(near), "654321");
         long second = newTruck(41.15, 45.45);
-        String driverSecond = driverLogin(newDriver(second), "4321");
+        String driverSecond = driverLogin(newDriver(second), "654321");
         mode("AUTO");
 
         long order = newOrder(41.11, 45.41, 41.30, 45.70);
@@ -98,7 +98,9 @@ class AutopilotIntegrationTest extends IntegrationTestBase {
 
         // İkinci sürücü imtina edir → limit (2 cəhd) doldu → dispetçerə qaytarılır
         ok(post("/api/driver/orders/" + order + "/release?reason=uzaqdir", null, DRIVER, driverSecond));
-        JsonNode back = await(order, o -> "CREATED".equals(o.path("status").asText()) && "HANDED_BACK".equals(lastAction(order)),
+        // Qərar (HANDED_BACK) qeydi izahdan bir an əvvəl yazılır: izah da görünənə qədər gözləyirik
+        JsonNode back = await(order, o -> "CREATED".equals(o.path("status").asText()) && "HANDED_BACK".equals(lastAction(order))
+                        && o.path("autopilotNote").asText("").contains("Dispetçerə qaytarıldı"),
                 "Dispetçerə qaytarma");
         assertThat(back.path("autopilotNote").asText()).contains("Dispetçerə qaytarıldı");
         assertThat(truckStatus(second)).isEqualTo("FREE");
@@ -112,7 +114,7 @@ class AutopilotIntegrationTest extends IntegrationTestBase {
     @DisplayName("Sürücü vaxtında qəbul edir: təyinat qalır; müddət keçəndən sonra qəbul 409")
     void driverConfirms() {
         long truck = newTruck(40.40, 47.20);
-        String driver = driverLogin(newDriver(truck), "4321");
+        String driver = driverLogin(newDriver(truck), "654321");
         mode("AUTO");
 
         long order = newOrder(40.41, 47.21, 40.55, 47.40);

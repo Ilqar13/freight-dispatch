@@ -29,3 +29,8 @@ logging:
   level:
     root: WARN
     az.freight: INFO
+
+# Testlər internetə çıxmır: ünvan axtarışı yalnız məhəllə siyahısı ilə
+geo:
+  nominatim:
+    enabled: false

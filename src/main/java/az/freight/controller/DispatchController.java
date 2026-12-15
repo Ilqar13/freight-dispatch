@@ -1,6 +1,7 @@
 package az.freight.controller;
 
-import az.freight.config.StaffAuthInterceptor;
+import org.springframework.security.access.prepost.PreAuthorize;
+import az.freight.security.AuthAttributes;
 import az.freight.dto.ApiResponse;
 import az.freight.dto.AssignRequest;
 import az.freight.dto.AssignmentDto;
@@ -15,6 +16,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@PreAuthorize("hasRole('DISPATCHER')")
 @RequestMapping("/api/order/{orderId}")
 @RequiredArgsConstructor
 public class DispatchController {
@@ -38,7 +40,7 @@ public class DispatchController {
     public ResponseEntity<ApiResponse<AssignmentDto>> assign(
             @PathVariable Long orderId,
             @RequestBody(required = false) AssignRequest body,
-            @RequestAttribute(name = StaffAuthInterceptor.ACTOR, required = false) String user) {
+            @RequestAttribute(name = AuthAttributes.ACTOR, required = false) String user) {
         Long truckId = body == null ? null : body.getTruckId();
         return ResponseEntity.ok(ApiResponse.ok("Assigned", service.assign(orderId, truckId, user)));
     }
@@ -48,7 +50,7 @@ public class DispatchController {
     public ResponseEntity<ApiResponse<AssignmentDto>> transfer(
             @PathVariable Long orderId,
             @Valid @RequestBody TransferRequest body,
-            @RequestAttribute(name = StaffAuthInterceptor.ACTOR, required = false) String user) {
+            @RequestAttribute(name = AuthAttributes.ACTOR, required = false) String user) {
         return ResponseEntity.ok(ApiResponse.ok("Transferred", service.transfer(orderId, body, user)));
     }
 }

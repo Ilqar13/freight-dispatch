@@ -1,6 +1,10 @@
 package az.freight.controller;
 
-import az.freight.config.StaffAuthInterceptor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import az.freight.entity.StaffUser;
+import az.freight.service.IdempotentOrders;
+import org.springframework.security.access.prepost.PreAuthorize;
+import az.freight.security.AuthAttributes;
 import az.freight.dto.ApiResponse;
 import az.freight.dto.OrderDto;
 import az.freight.dto.OrderStatusUpdateDto;
@@ -18,12 +22,14 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@PreAuthorize("hasRole('DISPATCHER')")
 @RequestMapping("/api/order")
 @RequiredArgsConstructor
 public class OrderController {
 
     private final OrderService service;
     private final OrderEventService eventService;
+    private final IdempotentOrders idempotent;
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<OrderDto>>> getAll(
@@ -43,16 +49,19 @@ public class OrderController {
         return ResponseEntity.ok(ApiResponse.ok(service.get(id)));
     }
 
+    /** {@code Idempotency-Key} başlığı (istəyə bağlı): eyni açarla təkrar sorğu yeni sifariş yaratmır. */
     @PostMapping
-    public ResponseEntity<ApiResponse<OrderDto>> create(@Valid @RequestBody OrderDto dto) {
-        return ResponseEntity.ok(ApiResponse.ok("Created", service.create(dto)));
+    public ResponseEntity<ApiResponse<OrderDto>> create(@AuthenticationPrincipal StaffUser me, @Valid @RequestBody OrderDto dto,
+                                                        @RequestHeader(value = IdempotentOrders.HEADER, required = false) String idempotencyKey) {
+        OrderDto created = idempotent.create("STAFF:" + me.getId(), idempotencyKey, () -> service.create(dto), service::get);
+        return ResponseEntity.ok(ApiResponse.ok("Created", created));
     }
 
     /** Sürücü "yola çıxdı / çatdırdı" edir və ya sifarişi ləğv edir/hovuza qaytarır. */
     @PutMapping("/{id}/status")
     public ResponseEntity<ApiResponse<OrderDto>> updateStatus(@PathVariable Long id,
                                                               @Valid @RequestBody OrderStatusUpdateDto dto,
-                                                              @RequestAttribute(name = StaffAuthInterceptor.ACTOR, required = false) String user) {
+                                                              @RequestAttribute(name = AuthAttributes.ACTOR, required = false) String user) {
         return ResponseEntity.ok(ApiResponse.ok("Updated", service.updateStatus(id, dto, user)));
     }
 

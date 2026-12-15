@@ -40,6 +40,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class DriverPortalService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DriverPortalService.class);
+
     private static final int POOL_LIMIT = 100;
 
     private final OrderRepository orders;
@@ -53,6 +55,8 @@ public class DriverPortalService {
     private final OrderEventService eventLog;
     private final AutopilotService autopilot;
     private final AutopilotStore autopilotStore;
+    private final GpsGuard gpsGuard;
+    private final az.freight.audit.AuditLog audit;
 
     /** Mənim reyslərim: aktiv reyslər + öz nasazlığım bağlanmayıbsa həmin sifariş. */
     @Transactional(readOnly = true)
@@ -81,8 +85,12 @@ public class DriverPortalService {
             return List.of();
         }
         List<DriverOrderDto> out = new ArrayList<>();
-        for (Order o : orders.findByStatus(OrderStatus.CREATED, PageRequest.of(0, POOL_LIMIT)).getContent()) {
-            if (!suits(truck, o)) continue;
+        List<String> cargoTypes = java.util.Arrays.stream(az.freight.enums.CargoType.values())
+                .filter(c -> c.truckTypeNames().contains(truck.getType().name()))
+                .map(Enum::name).toList();
+        if (cargoTypes.isEmpty()) return List.of();
+        for (Order o : orders.findPoolNearest(cargoTypes, truck.getCapacityTons(), truck.getLon(), truck.getLat(), POOL_LIMIT)) {
+            if (!suits(truck, o)) continue;   // eyni qayda Java-da da (təhlükəsizlik üçün)
             DriverOrderDto dto = new DriverOrderDto();
             dto.setOrder(orderMapper.toDto(o));
             dto.setDistanceKm(GeoUtils.haversineKm(truck.getLat(), truck.getLon(), o.loadLat(), o.loadLon()));
@@ -191,9 +199,35 @@ public class DriverPortalService {
     @Transactional
     public void updatePosition(Driver driver, az.freight.dto.PositionUpdateDto p) {
         Truck t = requireTruck(driver);
+        GpsGuard.Result r = gpsGuard.check(t.getId(), p.getLat(), p.getLon());
+        switch (r.verdict()) {
+            case THROTTLED -> {
+                return;   // saniyədə birdən çox: sakitcə atılır
+            }
+            case REJECTED -> {
+                log.warn("GPS rədd edildi: maşın {} ({}), {} km, {} km/saat", t.getId(), t.getPlate(),
+                        Math.round(r.distanceKm()), Math.round(r.speedKmh()));
+                audit.record("GPS_REJECTED", "TRUCK", t.getId(), "Maşın " + t.getPlate() + ": real olmayan sürət",
+                        gpsDetails(t, p, r));
+                return;
+            }
+            case ACCEPTED_AFTER_JUMP -> audit.record("GPS_JUMP_ACCEPTED", "TRUCK", t.getId(),
+                    "Maşın " + t.getPlate() + ": yeni yer ardıcıl gəldi, qəbul olundu", gpsDetails(t, p, r));
+            case ACCEPT -> { }
+        }
         t.setLat(p.getLat());
         t.setLon(p.getLon());
         t.setPositionUpdatedAt(java.time.Instant.now());
+    }
+
+    private java.util.Map<String, Object> gpsDetails(Truck t, az.freight.dto.PositionUpdateDto p, GpsGuard.Result r) {
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("from", t.getLat() + "," + t.getLon());
+        m.put("to", p.getLat() + "," + p.getLon());
+        m.put("distanceKm", Math.round(r.distanceKm() * 10) / 10.0);
+        m.put("speedKmh", Math.round(r.speedKmh()));
+        m.put("limitKmh", Math.round(gpsGuard.maxSpeedKmh()));
+        return m;
     }
 
     private Truck requireTruck(Driver d) {

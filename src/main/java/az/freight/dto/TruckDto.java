@@ -76,4 +76,7 @@ public class TruckDto {
     private Long driverId;
     private String driverName;
     private String driverPhone;
+
+    /** Optimistic locking: redaktədə geri göndərin; başqası dəyişibsə 409. */
+    private Long version;
 }

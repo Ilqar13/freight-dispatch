@@ -89,7 +89,19 @@ Kod yoxlamasında (2026-12) qeyd olunan böyük işlər. Hər biri ayrıca layih
 ## 10. Redis
 
 - Rate limit (`bucket4j-redis` və ya sadə `INCR` + `EXPIRE`), bildiriş hub-ı (Pub/Sub — hər instans öz SSE müştərilərinə ötürür), köməkçinin gündəlik limiti, sessiya keşi.
-- Redis yoxdursa indiki yaddaşdaxili rejim qalır (tək instans üçün kifayətdir).
+- ✅ Hazırdır (istəyə bağlı): `REDIS_ENABLED=true` + `docker compose --profile redis` — limitlər (`RedisHitCounter`),
+  köməkçi layihələri (`RedisPendingActions`) və SSE (Pub/Sub, `RedisScaleConfig`) bütün instanslar üçün ortaqdır;
+  planlı işlər ShedLock (DB) ilə. Redis yoxdursa indiki yaddaşdaxili rejim qalır (tək instans üçün kifayətdir).
+- Yaddaşda saxlanan və 2-ci instansda pozulan hər şeyin tam siyahısı (köçürmə ardıcıllığı ilə):
+
+  | Komponent | Nə saxlayır | 2 instansda nə olur | Redis ilə |
+  |---|---|---|---|
+  | `NotificationHub` | SSE bağlantıları | Bildiriş yalnız həmin instansa qoşulan brauzerə gedir | Pub/Sub: hər instans öz bağlantılarına ötürür |
+  | `RateLimitInterceptor` | Giriş/qeydiyyat sayğacları | Limit instans sayı qədər artır | `INCR` + `EXPIRE` |
+  | `assistant/ChatThrottle` | Köməkçi mesaj limiti | Eyni | `INCR` + `EXPIRE` |
+  | `assistant/PendingActions` | Təsdiq gözləyən sifariş/ləğv layihələri | Layihə başqa instansda "yoxdur" (409) | Hash + TTL (30 dəq) və ya DB cədvəli |
+  | `@Scheduled` işlər (avtopilot, nasazlıq təkrarı, sessiya təmizliyi) | — | İki instans eyni işi eyni anda görür | ShedLock (DB və ya Redis) |
+  | `OsrmRouteClient` fasiləsi | OSRM xəta fasiləsi | Zərərsiz (hər instans özü qərar verir) | Lazım deyil |
 
 ---
 

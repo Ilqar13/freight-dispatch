@@ -97,8 +97,10 @@ SELECT o.id                        AS order_id,
        o.hazardous, o.fragile, o.stackable, o.urgent,
        o.temp_min, o.temp_max,
        split_part(o.pickup_address, ',', 1) AS pickup_city,
+       nullif(trim(split_part(o.pickup_address, ',', 2)), '') AS pickup_area,   -- "Bakı, Əhmədli, ..." → Əhmədli (xəritədən seçiləndə)
        o.pickup_lat, o.pickup_lon,
        split_part(o.dest_address, ',', 1)   AS dest_city,     -- DİQQƏT: sərbəst mətndir, yazılış fərqli ola bilər
+       nullif(trim(split_part(o.dest_address, ',', 2)), '') AS dest_area,
        o.dest_lat, o.dest_lon,
        analytics.local(o.pickup_from) AS pickup_from, analytics.local(o.pickup_to) AS pickup_to,
        analytics.local(o.delivery_from) AS delivery_from, analytics.local(o.delivery_to) AS delivery_to,
@@ -162,7 +164,9 @@ WITH ev AS (
 )
 SELECT o.id AS order_id, o.customer_id, o.status, o.cargo_type, o.tons, o.urgent, o.price,
        split_part(o.pickup_address, ',', 1) AS pickup_city,
+       nullif(trim(split_part(o.pickup_address, ',', 2)), '') AS pickup_area,   -- "Bakı, Əhmədli, ..." → Əhmədli (xəritədən seçiləndə)
        split_part(o.dest_address, ',', 1)   AS dest_city,
+       nullif(trim(split_part(o.dest_address, ',', 2)), '') AS dest_area,
        analytics.local(o.created_at) AS created_at, analytics.local(ev.assigned_at) AS assigned_at,
        analytics.local(ev.started_at) AS started_at, analytics.local(ev.delivered_at) AS delivered_at,
        analytics.local(ev.cancelled_at) AS cancelled_at,

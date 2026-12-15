@@ -1,5 +1,6 @@
 package az.freight.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import az.freight.dto.ApiResponse;
 import az.freight.dto.DriverCreateDto;
 import az.freight.dto.DriverDto;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 
 /** Dispetçer tərəfdən sürücü idarəsi. */
 @RestController
+@PreAuthorize("hasRole('DISPATCHER')")
 @RequestMapping("/api/drivers")
 @RequiredArgsConstructor
 public class DriverController {

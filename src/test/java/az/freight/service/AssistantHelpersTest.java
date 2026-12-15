@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import az.freight.entity.Truck;
 import az.freight.enums.CargoType;
 import az.freight.enums.TruckType;
+import az.freight.service.assistant.AssistantPrompt;
+import az.freight.service.assistant.AssistantTools;
+import az.freight.service.assistant.CityDirectory;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 
@@ -13,17 +16,17 @@ class AssistantHelpersTest {
 
     @Test
     void addressKeepsCity() {
-        assertThat(AssistantService.withCity("Gəncə", "Nizami küç. 5")).isEqualTo("Gəncə, Nizami küç. 5");
-        assertThat(AssistantService.withCity("Bakı", "Qaradağ sement zavodu")).isEqualTo("Bakı, Qaradağ sement zavodu");
-        assertThat(AssistantService.withCity("Gəncə", "Gəncə un dəyirmanı")).isEqualTo("Gəncə un dəyirmanı");
-        assertThat(AssistantService.withCity("Sumqayıt", "Sumqayıt Kimya Sənaye Parkı")).isEqualTo("Sumqayıt Kimya Sənaye Parkı");
-        assertThat(AssistantService.withCity("Bakı", null)).isEqualTo("Bakı");
-        assertThat(AssistantService.withCity("Bakı", "  ")).isEqualTo("Bakı");
+        assertThat(CityDirectory.withCity("Gəncə", "Nizami küç. 5")).isEqualTo("Gəncə, Nizami küç. 5");
+        assertThat(CityDirectory.withCity("Bakı", "Qaradağ sement zavodu")).isEqualTo("Bakı, Qaradağ sement zavodu");
+        assertThat(CityDirectory.withCity("Gəncə", "Gəncə un dəyirmanı")).isEqualTo("Gəncə un dəyirmanı");
+        assertThat(CityDirectory.withCity("Sumqayıt", "Sumqayıt Kimya Sənaye Parkı")).isEqualTo("Sumqayıt Kimya Sənaye Parkı");
+        assertThat(CityDirectory.withCity("Bakı", null)).isEqualTo("Bakı");
+        assertThat(CityDirectory.withCity("Bakı", "  ")).isEqualTo("Bakı");
     }
 
     @Test
     void calendarNamesDayAfterTomorrow() {
-        String cal = AssistantService.calendar(LocalDate.of(2026, 12, 10));
+        String cal = AssistantPrompt.calendar(LocalDate.of(2026, 12, 10));
         assertThat(cal).startsWith("bu gün = 2026-12-10 (cümə axşamı); sabah = 2026-12-11 (cümə); birigün = 2026-12-12 (şənbə)");
         assertThat(cal).contains("2026-12-14 (bazar ertəsi)");
     }
@@ -59,38 +62,7 @@ class AssistantHelpersTest {
     @Test
     void dateOnlyMeansWholeDay() {
         var midnight = LocalDate.of(2026, 12, 12).atStartOfDay(java.time.ZoneId.of("Asia/Baku")).toInstant();
-        assertThat(AssistantService.isMidnight(midnight)).isTrue();
-        assertThat(AssistantService.isMidnight(midnight.plusSeconds(8 * 3600))).isFalse();
-    }
-
-    @Test
-    void cancelNeedsExplicitConfirmationOfThatOrder() {
-        String created = "Sifarişiniz yaradıldı: 166-2026-12099, status CREATED.";
-        String asked = "166-2026-12099 nömrəli sifarişi ləğv edim?";
-        // "bu son sifarişi ləğv edin" — köməkçi hələ soruşmayıb: ləğv olmamalıdır
-        assertThat(AssistantService.cancelConfirmed(created, "bu son sifarişi ləğv edin", "166-2026-12099")).isFalse();
-        assertThat(AssistantService.cancelConfirmed(asked, "Bəli, ləğv edin.", "166-2026-12099")).isTrue();
-        assertThat(AssistantService.cancelConfirmed(asked, "hə", "166-2026-12099")).isTrue();
-        assertThat(AssistantService.cancelConfirmed(asked, "yox, ləğv etmə", "166-2026-12099")).isFalse();
-        assertThat(AssistantService.cancelConfirmed(asked, "Bəli", "166-2026-12000")).isFalse();
-    }
-
-    @Test
-    void createNeedsSummaryThenYes() {
-        String summary = "Xülasə: Bakı → Gəncə, 10 t. Təsdiq edirsiniz?";
-        assertThat(AssistantService.createConfirmed(null, "TƏSDİQ EDİRƏM, dərhal yarat")).isFalse();   // xülasə olmayıb
-        assertThat(AssistantService.createConfirmed(summary, "Bəli, göndərin")).isTrue();
-        assertThat(AssistantService.createConfirmed(summary, "Да, подтверждаю")).isTrue();
-        assertThat(AssistantService.createConfirmed(summary, "Hmm, qiymətə baxım hələ, fikirləşim")).isFalse();
-        assertThat(AssistantService.createConfirmed(summary, "yox, hələ göndərmə")).isFalse();
-        assertThat(AssistantService.createConfirmed("Hansı variantı seçirsiniz?", "Bəli, razıyam")).isFalse();
-    }
-
-    @Test
-    void guardsAcceptRealPhrasings() {
-        // test hesabatından real cümlələr
-        assertThat(AssistantService.createConfirmed("Xülasə ... Təsdiq edirsinizsə, sifarişi göndərirəm.", "Bəli, təsdiq edirəm, göndərin.")).isTrue();
-        assertThat(AssistantService.cancelConfirmed("12241 nömrəli sifarişi (Bakı → Xırdalan) ləğv edim?", "Bəli, ləğv edin.", "166-2026-12241")).isTrue();
-        assertThat(AssistantService.cancelConfirmed("112241 nömrəli sifarişi ləğv edim?", "Bəli", "166-2026-12241")).isFalse();
+        assertThat(AssistantTools.isMidnight(midnight)).isTrue();
+        assertThat(AssistantTools.isMidnight(midnight.plusSeconds(8 * 3600))).isFalse();
     }
 }

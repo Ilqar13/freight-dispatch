@@ -47,6 +47,46 @@ services:
       - ./stt-model:/models:ro
     mem_limit: 1200m
     restart: unless-stopped
+  # Bir neçə app instansı üçün (istəyə bağlı): docker compose --profile app --profile redis up -d
+  # və .env-də REDIS_ENABLED=true, REDIS_HOST=redis. Port internetə açılmır; məlumat yaddaşdadır (diskə yazılmır).
+  redis:
+    profiles: ["redis"]
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "96mb", "--maxmemory-policy", "volatile-ttl"]
+    mem_limit: 128m
+    restart: unless-stopped
+  # Monitorinq (istəyə bağlı): docker compose --profile app --profile monitoring up -d
+  # Əvvəl: .env-də METRICS_TOKEN=<uzun sətir> və eyni dəyəri secrets/metrics_token faylına yazın.
+  # Portlar yalnız serverin özünə açıqdır (127.0.0.1): kompüterdən SSH tuneli ilə baxın (docs/monitoring.md).
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v2.54.1
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
+    volumes:
+      - ./infra/monitoring/prometheus-server.yml:/etc/prometheus/prometheus.yml:ro
+      - ./secrets/metrics_token:/etc/prometheus/metrics_token:ro
+      - promdata:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+    mem_limit: 300m
+    restart: unless-stopped
+  grafana:
+    profiles: ["monitoring"]
+    image: grafana/grafana:11.2.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      # data source-lar və panellər özü yaranır (infra/monitoring/grafana)
+      PROMETHEUS_URL: http://prometheus:9090
+      GRAFANA_DB_HOST: db:5432
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-}   # grafana_reader parolu (.env); yoxdursa xəritə paneli boş qalır
+    volumes:
+      - grafanadata:/var/lib/grafana
+      - ./infra/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+    mem_limit: 200m
+    restart: unless-stopped
   # Real yol mesafesi üçün (sonra): OSRM serveri, Azərbaycan xəritəsi və yük maşını profili ilə
   # osrm:
   #   image: osrm/osrm-backend
@@ -55,3 +95,5 @@ services:
   #   ports: ["5000:5000"]
 volumes:
   pgdata:
+  promdata:
+  grafanadata:

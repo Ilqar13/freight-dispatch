@@ -1,6 +1,10 @@
 spring:
   application:
     name: freight-dispatch
+  config:
+    # Lokal işə salanda (IntelliJ) layihə qovluğundakı .env oxunur (DB_PASSWORD və s.). Fayl yoxdursa heç nə olmur;
+    # Docker image-də .env yoxdur, orada dəyərlər docker-compose env_file ilə gəlir. .env git-ə düşmür (.gitignore).
+    import: optional:file:.env[.properties]
   servlet:
     multipart:                    # səs faylları (köməkçinin mikrofonu)
       max-file-size: 6MB
@@ -13,10 +17,18 @@ spring:
     properties:
       mail.smtp.auth: true
       mail.smtp.starttls.enable: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2s
+      repositories:
+        enabled: false               # Redis yalnız sayğac/keş üçündür, repository yoxdur
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/freight}
     username: ${DB_USER:postgres}
-    password: ${DB_PASSWORD:}
+    password: ${DB_PASSWORD:Ilqar2002@}
   jpa:
     open-in-view: false
     hibernate:
@@ -55,6 +67,11 @@ staff:                            # dispetçer tətbiqinin istifadəçiləri
     password: ${STAFF_ADMIN_PASSWORD:}
 
 app:
+  redis:
+    enabled: ${REDIS_ENABLED:false}   # true: limitlər, köməkçi layihələri və SSE bütün instanslar üçün ortaq (Redis)
+    prefix: ${REDIS_PREFIX:freight:}
+  customer-url: ${CUSTOMER_APP_URL:http://localhost:5174}
+  secret-key: ${APP_SECRET_KEY:}       # 2FA açarlarının şifrələnməsi (AES-GCM); prod-da mütləq təyin edin   # parol bərpası linki bu ünvana aparır
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:5174,http://localhost:5175}
 
@@ -74,8 +91,37 @@ assistant:                        # müştəri köməkçisi. Açar yalnız mühi
   api-key: ${ASSISTANT_API_KEY:${DEEPSEEK_API_KEY:${ANTHROPIC_API_KEY:}}}
   model: ${ASSISTANT_MODEL:}                  # boş = provayderin standart modeli
   api-url: ${ASSISTANT_API_URL:}
+  # Vaxt limitləri: model cavab vermirsə sorğu (və Tomcat axını) asılı qalmasın.
+  # read-timeout — bir çağırış; total-timeout — bütün alət dövrü (5 raunda qədər)
+  connect-timeout: ${ASSISTANT_CONNECT_TIMEOUT:5s}
+  read-timeout: ${ASSISTANT_READ_TIMEOUT:40s}
+  total-timeout: ${ASSISTANT_TOTAL_TIMEOUT:60s}
+  max-per-minute: ${ASSISTANT_MAX_PER_MINUTE:12}   # müştəri başına mesaj limiti (bir instans üçün, yaddaşda)
   # Müştəriyə deyilən ADR (təhlükəli yük) qaydası — şirkətin öz siyasətinə görə dəyişin
   adr-policy: ${ASSISTANT_ADR_POLICY:UN nömrəsi ilə qəbul olunur. Qəbul etmədiyimiz siniflər — 1 (partlayıcı), 6.2 (yoluxucu), 7 (radioaktiv)}
+  # Canlı danışıq (Gemini Live) — yazılı köməkçiyə əlavə rejim. Açar yalnız serverdə; tətbiq qısa ömürlü token alır.
+  # Pulsuz Gemini planında məlumat Google-un modellərini öyrətmək üçün istifadə oluna bilər: real müştəri üçün pullu plan.
+  live:
+    enabled: ${ASSISTANT_LIVE_ENABLED:false}
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_LIVE_MODEL:gemini-3.8-live}       # AI Studio-dakı Live modelinin adı
+    voice: ${GEMINI_LIVE_VOICE:}                       # boş = modelin standart səsi (məs. Kore, Puck, Charon)
+    api-url: ${GEMINI_API_URL:https://generativelanguage.googleapis.com}
+    api-version: ${GEMINI_LIVE_API_VERSION:v1alpha}    # qısa ömürlü tokenlər hazırda yalnız v1alpha-da
+    session-length: ${GEMINI_LIVE_SESSION_LENGTH:15m}
+    sessions-per-hour: ${GEMINI_LIVE_SESSIONS_PER_HOUR:10}   # müştəri başına
+
+geo:
+  nominatim:                      # ünvan axtarışı (OpenStreetMap): pulsuz, saniyədə 1 sorğu, nəticələr keşlənir
+    enabled: ${GEO_NOMINATIM_ENABLED:true}
+    url: ${GEO_NOMINATIM_URL:https://nominatim.openstreetmap.org}   # çox istifadədə öz serveriniz
+    contact: ${GEO_CONTACT_EMAIL:}                                  # OSM qaydası: User-Agent-də əlaqə e-poçtu
+
+gps:
+  max-speed-kmh: ${GPS_MAX_SPEED_KMH:200}   # sürücü GPS-i: bundan sürətli "sıçrayış" (1 km-dən uzaq) rədd olunur, jurnala yazılır
+
+audit:
+  keep-days: ${AUDIT_KEEP_DAYS:365}         # audit jurnalı bu qədər gün saxlanır
 
 rate-limit:                       # IP üzrə sorğu limiti (giriş, qeydiyyat). Yaddaşdadır: bir instans üçün
   enabled: true
@@ -113,13 +159,24 @@ springdoc:                        # Swagger yalnız açıq istənəndə (dev pro
     enabled: ${SWAGGER_ENABLED:false}
 
 management:
+  metrics:
+    tags:
+      application: freight-dispatch
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true   # p95/p99 gecikmə (Grafana)
   endpoints:
     web:
       exposure:
-        include: health,info      # metrics yalnız dev-də; prod-da Prometheus ayrıca, şəbəkədən bağlı portda
+        include: health,info,prometheus   # /actuator/prometheus: METRICS_TOKEN verilibsə Bearer tələb olunur
   endpoint:
     health:
       show-details: never
   health:
+    redis:
+      enabled: ${REDIS_ENABLED:false}   # Redis söndürülübsə health "DOWN" göstərməsin
     mail:
       enabled: ${MAIL_ENABLED:false}   # SMTP qoşulmayıbsa health "DOWN" göstərməsin
+
+metrics:
+  token: ${METRICS_TOKEN:}          # Prometheus üçün; boşdursa prod-da /actuator/prometheus bağlıdır (dev-də açıq)

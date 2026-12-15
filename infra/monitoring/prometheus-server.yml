@@ -1,0 +1,13 @@
+# Serverdə (docker compose --profile monitoring): backend eyni Docker şəbəkəsində "app" adı ilə.
+# Prod-da /actuator/prometheus METRICS_TOKEN tələb edir: token faylı konteynerə /etc/prometheus/metrics_token kimi qoşulur.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: freight
+    metrics_path: /actuator/prometheus
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/metrics_token
+    static_configs:
+      - targets: ['app:8080']

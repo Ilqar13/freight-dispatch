@@ -87,6 +87,7 @@ public class CustomerService {
     public CustomerDto updateProfile(Customer current, CustomerProfileDto dto) {
         Customer c = customers.findById(current.getId())
                 .orElseThrow(() -> ResourceNotFoundException.of("Müştəri", current.getId()));
+        Versions.check(dto.getVersion(), c.getVersion());
         validateProfile(dto);
         ensureEmailFree(dto.getEmail(), c.getId());
         String taxId = blank(dto.getTaxId());
@@ -98,6 +99,7 @@ public class CustomerService {
             });
         }
         applyProfile(c, dto);
+        customers.flush();
         return mapper.toDto(c);
     }
 
@@ -126,6 +128,7 @@ public class CustomerService {
     @Transactional
     public CustomerDto adminUpdate(Long id, CustomerAdminUpdateDto dto) {
         Customer c = find(id);
+        Versions.check(dto.getVersion(), c.getVersion());
         validateProfile(dto);
         ensureEmailFree(dto.getEmail(), id);
         String taxId = blank(dto.getTaxId());
@@ -145,6 +148,7 @@ public class CustomerService {
         if (dto.getStatus() == CustomerStatus.BLOCKED) {
             sessions.deleteByCustomer(id);
         }
+        customers.flush();
         return mapper.toDto(c);
     }
 

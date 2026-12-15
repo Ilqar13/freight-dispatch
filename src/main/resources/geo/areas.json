@@ -1,0 +1,640 @@
+{
+ "_comment": "Şəhərdaxili ərazilər. Metro stansiyaları dəqiqdir; rayon/qəsəbə koordinatları təxmini mərkəzdir (dispetçer xəritədə dəqiqləşdirə bilər). lat/lon olmayanlar işləyəndə OpenStreetMap-dən tapılır.",
+ "cities": {
+  "Bakı": [
+   {
+    "name": "İçərişəhər",
+    "kind": "METRO",
+    "lat": 40.3659,
+    "lon": 49.8314,
+    "aliases": [
+     "icheri sheher",
+     "köhnə şəhər"
+    ],
+    "approx": false
+   },
+   {
+    "name": "Sahil",
+    "kind": "METRO",
+    "lat": 40.3719,
+    "lon": 49.8445,
+    "aliases": [],
+    "approx": false
+   },
+   {
+    "name": "28 May",
+    "kind": "METRO",
+    "lat": 40.3797,
+    "lon": 49.8489,
+    "aliases": [
+     "cəfər cabbarlı",
+     "vağzal"
+    ],
+    "approx": false
+   },
+   {
+    "name": "Gənclik",
+    "kind": "METRO",
+    "lat": 40.4006,
+    "lon": 49.8517,
+    "aliases": [],
+    "approx": false
+   },
+   {
+    "name": "Nəriman Nərimanov",
+    "kind": "METRO",
+    "lat": 40.403,
+    "lon": 49.8707,
+    "aliases": [
+     "nərimanov metrosu"
+    ],
+    "approx": false
+   },
+   {
+    "name": "Bakmil",
+    "kind": "METRO",
+    "lat": 40.4146,
+    "lon": 49.8798,
+    "aliases": [],
+    "approx": false
+   },
+   {
+    "name": "Ulduz",
+    "kind": "METRO",
+    "lat": 40.4149,
+    "lon": 49.8915,
+    "aliases": [],
+    "approx": false
+   },
+   {
+    "name": "Koroğlu",
+    "kind": "METRO",
+    "lat": 40.4209,
+    "lon": 49.9183,
+    "aliases": [],
+    "approx": false
+   },
+   {
+    "name": "Qara Qarayev",
+    "kind": "METRO",
+    "lat": 40.4175,
+    "lon": 49.9336,
+    "aliases": [],
+    "approx": false
+   },
+   {
+    "name": "Neftçilər",
+    "kind": "METRO",
+    "lat": 40.4104,
+    "lon": 49.9434,
+    "aliases": [],
+    "approx": false
+   },
+   {
+    "name": "Xalqlar Dostluğu",
+    "kind": "METRO",
+    "lat": 40.3975,
+    "lon": 49.9524,
+    "aliases": [],
+    "approx": false
+   },
+   {
+    "name": "Əhmədli",
+    "kind": "METRO",
+    "lat": 40.3855,
+    "lon": 49.9539,
+    "aliases": [],
+    "approx": false
+   },
+   {
+    "name": "Həzi Aslanov",
+    "kind": "METRO",
+    "lat": 40.3727,
+    "lon": 49.9536,
+    "aliases": [],
+    "approx": false
+   },
+   {
+    "name": "Nizami",
+    "kind": "METRO",
+    "lat": 40.3793,
+    "lon": 49.8302,
+    "aliases": [
+     "nizami metrosu"
+    ],
+    "approx": false
+   },
+   {
+    "name": "Elmlər Akademiyası",
+    "kind": "METRO",
+    "lat": 40.3753,
+    "lon": 49.8153,
+    "aliases": [
+     "elmlər"
+    ],
+    "approx": false
+   },
+   {
+    "name": "İnşaatçılar",
+    "kind": "METRO",
+    "lat": 40.3918,
+    "lon": 49.803,
+    "aliases": [],
+    "approx": false
+   },
+   {
+    "name": "20 Yanvar",
+    "kind": "METRO",
+    "lat": 40.404,
+    "lon": 49.8085,
+    "aliases": [],
+    "approx": false
+   },
+   {
+    "name": "Memar Əcəmi",
+    "kind": "METRO",
+    "lat": 40.4112,
+    "lon": 49.8147,
+    "aliases": [],
+    "approx": false
+   },
+   {
+    "name": "Nəsimi",
+    "kind": "METRO",
+    "lat": 40.4243,
+    "lon": 49.8232,
+    "aliases": [
+     "nəsimi metrosu"
+    ],
+    "approx": false
+   },
+   {
+    "name": "Azadlıq prospekti",
+    "kind": "METRO",
+    "lat": 40.4255,
+    "lon": 49.8428,
+    "aliases": [
+     "azadlıq"
+    ],
+    "approx": false
+   },
+   {
+    "name": "Dərnəgül",
+    "kind": "METRO",
+    "lat": 40.4249,
+    "lon": 49.8616,
+    "aliases": [],
+    "approx": false
+   },
+   {
+    "name": "Avtovağzal",
+    "kind": "METRO",
+    "lat": 40.4218,
+    "lon": 49.7951,
+    "aliases": [
+     "avtovagzal"
+    ],
+    "approx": false
+   },
+   {
+    "name": "8 Noyabr",
+    "kind": "METRO",
+    "lat": 40.4029,
+    "lon": 49.8202,
+    "aliases": [],
+    "approx": false
+   },
+   {
+    "name": "Xətai",
+    "kind": "METRO",
+    "lat": 40.3829,
+    "lon": 49.872,
+    "aliases": [
+     "xətai metrosu"
+    ],
+    "approx": false
+   },
+   {
+    "name": "Səbail rayonu",
+    "kind": "RAYON",
+    "lat": 40.36,
+    "lon": 49.835,
+    "aliases": [
+     "səbail"
+    ],
+    "approx": true
+   },
+   {
+    "name": "Nəsimi rayonu",
+    "kind": "RAYON",
+    "lat": 40.39,
+    "lon": 49.83,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Yasamal rayonu",
+    "kind": "RAYON",
+    "lat": 40.383,
+    "lon": 49.81,
+    "aliases": [
+     "yasamal"
+    ],
+    "approx": true
+   },
+   {
+    "name": "Nərimanov rayonu",
+    "kind": "RAYON",
+    "lat": 40.406,
+    "lon": 49.87,
+    "aliases": [
+     "nərimanov"
+    ],
+    "approx": true
+   },
+   {
+    "name": "Xətai rayonu",
+    "kind": "RAYON",
+    "lat": 40.385,
+    "lon": 49.91,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Nizami rayonu",
+    "kind": "RAYON",
+    "lat": 40.4,
+    "lon": 49.94,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Binəqədi rayonu",
+    "kind": "RAYON",
+    "lat": 40.46,
+    "lon": 49.83,
+    "aliases": [
+     "binəqədi"
+    ],
+    "approx": true
+   },
+   {
+    "name": "Sabunçu rayonu",
+    "kind": "RAYON",
+    "lat": 40.443,
+    "lon": 49.948,
+    "aliases": [
+     "sabunçu"
+    ],
+    "approx": true
+   },
+   {
+    "name": "Suraxanı rayonu",
+    "kind": "RAYON",
+    "lat": 40.417,
+    "lon": 50.013,
+    "aliases": [
+     "suraxanı"
+    ],
+    "approx": true
+   },
+   {
+    "name": "Xəzər rayonu",
+    "kind": "RAYON",
+    "lat": 40.49,
+    "lon": 50.14,
+    "aliases": [
+     "xəzər"
+    ],
+    "approx": true
+   },
+   {
+    "name": "Qaradağ rayonu",
+    "kind": "RAYON",
+    "lat": 40.322,
+    "lon": 49.73,
+    "aliases": [
+     "qaradağ"
+    ],
+    "approx": true
+   },
+   {
+    "name": "Pirallahı rayonu",
+    "kind": "RAYON",
+    "lat": 40.47,
+    "lon": 50.33,
+    "aliases": [
+     "pirallahı"
+    ],
+    "approx": true
+   },
+   {
+    "name": "Bakıxanov",
+    "kind": "QESEBE",
+    "lat": 40.424,
+    "lon": 49.958,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Lökbatan",
+    "kind": "QESEBE",
+    "lat": 40.326,
+    "lon": 49.729,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Mərdəkan",
+    "kind": "QESEBE",
+    "lat": 40.492,
+    "lon": 50.14,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Buzovna",
+    "kind": "QESEBE",
+    "lat": 40.515,
+    "lon": 50.11,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Maştağa",
+    "kind": "QESEBE",
+    "lat": 40.532,
+    "lon": 50.005,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Badamdar",
+    "kind": "QESEBE",
+    "lat": 40.34,
+    "lon": 49.81,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Bayıl",
+    "kind": "QESEBE",
+    "lat": 40.347,
+    "lon": 49.838,
+    "aliases": [
+     "bailov"
+    ],
+    "approx": true
+   },
+   {
+    "name": "Hövsan",
+    "kind": "QESEBE",
+    "lat": 40.374,
+    "lon": 50.057,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Qaraçuxur",
+    "kind": "QESEBE",
+    "lat": 40.397,
+    "lon": 49.975,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Masazır",
+    "kind": "QESEBE",
+    "lat": 40.49,
+    "lon": 49.75,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Biləcəri",
+    "kind": "QESEBE",
+    "lat": 40.43,
+    "lon": 49.8,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Zabrat",
+    "kind": "QESEBE",
+    "lat": 40.487,
+    "lon": 49.945,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Ramana",
+    "kind": "QESEBE",
+    "lat": 40.444,
+    "lon": 49.975,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Yeni Günəşli",
+    "kind": "QESEBE",
+    "lat": 40.376,
+    "lon": 49.96,
+    "aliases": [
+     "günəşli"
+    ],
+    "approx": true
+   },
+   {
+    "name": "Ağ şəhər",
+    "kind": "QESEBE",
+    "lat": 40.379,
+    "lon": 49.89,
+    "aliases": [
+     "ag seher",
+     "white city"
+    ],
+    "approx": true
+   },
+   {
+    "name": "Böyükşor",
+    "kind": "QESEBE",
+    "lat": 40.418,
+    "lon": 49.858,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Sulutəpə",
+    "kind": "QESEBE",
+    "lat": 40.456,
+    "lon": 49.748,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Xırdalan",
+    "kind": "QESEBE",
+    "lat": 40.4483,
+    "lon": 49.7556,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Sahil qəsəbəsi",
+    "kind": "QESEBE",
+    "lat": 40.231,
+    "lon": 49.57,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Ələt",
+    "kind": "QESEBE",
+    "lat": 39.95,
+    "lon": 49.41,
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Heydər Əliyev Hava Limanı",
+    "kind": "OBYEKT",
+    "lat": 40.4675,
+    "lon": 50.0467,
+    "aliases": [
+     "hava limanı",
+     "aeroport",
+     "GYD"
+    ],
+    "approx": true
+   },
+   {
+    "name": "Bakı Beynəlxalq Dəniz Ticarət Limanı",
+    "kind": "OBYEKT",
+    "lat": 39.95,
+    "lon": 49.41,
+    "aliases": [
+     "ələt limanı",
+     "liman",
+     "port"
+    ],
+    "approx": true
+   },
+   {
+    "name": "Bakı Dəmiryol Vağzalı",
+    "kind": "OBYEKT",
+    "lat": 40.378,
+    "lon": 49.848,
+    "aliases": [
+     "dəmiryol vağzalı"
+    ],
+    "approx": true
+   },
+   {
+    "name": "Bakı Avtovağzalı",
+    "kind": "OBYEKT",
+    "lat": 40.4218,
+    "lon": 49.7951,
+    "aliases": [
+     "avtovağzal kompleksi"
+    ],
+    "approx": true
+   }
+  ],
+  "Sumqayıt": [
+   {
+    "name": "Sumqayıt mərkəzi",
+    "kind": "QESEBE",
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Sumqayıt Kimya Sənaye Parkı",
+    "kind": "OBYEKT",
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Corat",
+    "kind": "QESEBE",
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Hacı Zeynalabdin",
+    "kind": "QESEBE",
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Saray",
+    "kind": "QESEBE",
+    "aliases": [],
+    "approx": true
+   }
+  ],
+  "Gəncə": [
+   {
+    "name": "Kəpəz rayonu",
+    "kind": "RAYON",
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Nizami rayonu",
+    "kind": "RAYON",
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Gəncə dəmiryol vağzalı",
+    "kind": "OBYEKT",
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Gəncə hava limanı",
+    "kind": "OBYEKT",
+    "aliases": [],
+    "approx": true
+   }
+  ],
+  "Mingəçevir": [
+   {
+    "name": "Mingəçevir mərkəzi",
+    "kind": "QESEBE",
+    "aliases": [],
+    "approx": true
+   }
+  ],
+  "Şirvan": [
+   {
+    "name": "Şirvan mərkəzi",
+    "kind": "QESEBE",
+    "aliases": [],
+    "approx": true
+   }
+  ],
+  "Lənkəran": [
+   {
+    "name": "Lənkəran mərkəzi",
+    "kind": "QESEBE",
+    "aliases": [],
+    "approx": true
+   },
+   {
+    "name": "Lənkəran limanı",
+    "kind": "OBYEKT",
+    "aliases": [],
+    "approx": true
+   }
+  ],
+  "Şəki": [
+   {
+    "name": "Şəki mərkəzi",
+    "kind": "QESEBE",
+    "aliases": [],
+    "approx": true
+   }
+  ]
+ }
+}

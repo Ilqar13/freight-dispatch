@@ -1,6 +1,10 @@
 # Freight Dispatch — Mobil API kontraktı (müştəri və sürücü tətbiqləri)
 
-Versiya: 2026-12-10 (yenilənib 13:00) · Backend: Spring Boot 3, `main` branch
+Versiya: 2026-12-11 (09:20) · Backend: Spring Boot 3, `main` branch
+
+**Son dəyişikliklər:**
+- 2026-12-11 — §1.4 səs bölməsi genişləndirildi: başlıq, cavab formatı, ekran məntiqi (`enabled`/`tts`), timeout, səhvlər. API dəyişməyib.
+- 2026-12-10 13:00 — saat deyilməyən sifariş "gün ərzində" (§0.5); SSE 401/403 gövdəsiz (§3).
 
 Bu sənəd Flutter (və ya istənilən mobil) tərtibatçı üçündür. Burada yalnız **müştəri** və **sürücü** tətbiqlərinin istifadə etdiyi API var. Dispetçer (staff) API-si veb üçündür və `frontend-contract.md`-dədir. Push bildirişlərinin Dart kodu `mobile-push.md`-dədir.
 
@@ -12,7 +16,7 @@ Bu sənəd Flutter (və ya istənilən mobil) tərtibatçı üçündür. Burada 
 
 | Mühit | Base URL |
 |---|---|
-| Server (AWS) | `https://api.51-20-59-167.sslip.io/api` (və ya eyni API: `https://app.51-20-59-167.sslip.io/api`, `https://driver.51-20-59-167.sslip.io/api`) |
+| Server (AWS) | `https://app.51-20-59-167.sslip.io/api` (eyni API: `https://driver.51-20-59-167.sslip.io/api`) |
 | Lokal (emulator → kompüter) | `http://10.0.2.2:8080/api` (Android emulator), `http://<kompüterin LAN IP-si>:8080/api` (real telefon) |
 
 Base URL tətbiqdə **bir yerdə** (konfiqurasiya) saxlanılsın: domen alınanda yalnız o dəyişəcək.
@@ -185,10 +189,25 @@ Müştəri ekranında maşın və sürücü məlumatı göstərilmir (məxfilik)
 - Köməkçi sifarişi **müştəri təsdiq etdikdən sonra** yaradır; ləğvi də yalnız müştəri "bəli" deyəndən sonra edir (serverdə yoxlanılır); böyük yükü bir neçə sifarişə bölə bilər (`referenceNo`: `"Hissə 1/3 · Q-3F9A21"`).
 - Limitlər: 429 (çox tez), 503 (köməkçi qoşulmayıb).
 
-**Səs:**
+**Səs** (hamısında `X-Customer-Token` başlığı lazımdır):
 
 | Metod | Yol | Qeyd |
 |---|---|---|
+| GET | `/customer/assistant/speech` | `data`: `{ "enabled": bool, "tts": bool, "voice": "az-AZ-BabekNeural" }`. `enabled` = serverdə Whisper var (səs → mətn); `tts` = cavabı səsləndirmək olar (mətn → səs); `voice` yalnız məlumat üçündür |
+| POST | `/customer/assistant/transcribe` | `multipart/form-data`, sahə adı **`audio`** (m4a/aac, webm/opus, ogg, wav; ≤ 5 MB, ≤ 120 san). Cavab adi zərfdə: `data: { "text": "Sabah Bakıdan Gəncəyə 10 ton un" }`. Dəqiqədə 10. Yalnız Azərbaycan dili |
+| POST | `/customer/assistant/speak` | Gövdə `{ "text": "..." }` → cavab **JSON deyil**, birbaşa **mp3 baytları** (`Content-Type: audio/mpeg`). ≤ 1500 simvol oxunur (markdown/emoji server təmizləyir). Dəqiqədə 20. Səhvdə adi JSON zərf gəlir |
+
+Ekran məntiqi:
+- Tətbiq (və ya çat ekranı) açılanda `GET /speech` çağırın və nəticəni yadda saxlayın.
+- `enabled: true` → 🎤 düyməsi: səs yaz → `transcribe` → mətni çat sahəsinə qoy (istifadəçi düzəldə bilsin) → `POST /customer/assistant`.
+- `enabled: false` → ya 🎤-ni gizlədin, ya da telefonun öz tanımasını işlədin (`speech_to_text`, `localeId: "az_AZ"`; keyfiyyəti Whisper-dən zəifdir).
+- `tts: true` → hər köməkçi cavabının yanında 🔊; basanda `speak` → mp3-ü çalın (`just_audio` / `audioplayers`). İstəyə görə "cavabları avtomatik oxu" seçimi.
+- `tts: false` → 🔊 gizlənir.
+- Səs yazısı: Flutter `record` paketi, AAC/m4a, mono, 16–44.1 kHz; 1 saniyədən qısa yazını göndərməyin.
+- Timeout: `transcribe` üçün ≥ 60 san (ilk sorğuda model yaddaşa yüklənir), `speak` üçün ≥ 30 san.
+- Səhvlər: 413 (fayl böyükdür), 422 (səs tanınmadı → "Yenidən danışın"), 429 (çox tez), 503 (səs xidməti işləmir → mətnlə davam).
+
+---|---|---|
 | GET | `/customer/assistant/speech` | `{ "enabled": bool, "tts": bool, "voice": "az-AZ-BanuNeural" }` — `enabled` = serverdə Whisper var; `tts` = cavabı səsləndirmək olar |
 | POST | `/customer/assistant/transcribe` | `multipart/form-data`, sahə adı **`audio`** (m4a/aac, webm/opus, ogg, wav; ≤ 5 MB, ≤ 120 san) → `{ "text": "..." }`. Dəqiqədə 10 |
 | POST | `/customer/assistant/speak` | `{ "text": "..." }` → **mp3 baytları** (`audio/mpeg`). ≤ 1500 simvol oxunur. Dəqiqədə 20 |
@@ -413,7 +432,7 @@ Naməlum enum dəyəri gəlsə tətbiq çökməsin (gələcəkdə əlavə oluna 
 - Sürətli yoxlama (PowerShell / terminal):
 
 ```bash
-curl -s -X POST https://api.51-20-59-167.sslip.io/api/driver/login \
+curl -s -X POST https://app.51-20-59-167.sslip.io/api/driver/login \
   -H "Content-Type: application/json" -d '{"email":"surucu1@test.az","pin":"4821"}'
 ```
 

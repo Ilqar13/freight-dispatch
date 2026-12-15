@@ -1,5 +1,6 @@
 package az.freight.notification;
 
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import az.freight.entity.Assignment;
 import az.freight.entity.Customer;
 import az.freight.entity.Driver;
@@ -176,8 +177,9 @@ public class NotificationService {
         };
     }
 
+    @SchedulerLock(name = "notifications-purge", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     @Scheduled(cron = "0 30 3 * * *")
-    void purge() {
+    public void purge() {
         int n = store.purgeOlderThanDays(keepDays);
         if (n > 0) log.info("{} köhnə bildiriş silindi", n);
     }

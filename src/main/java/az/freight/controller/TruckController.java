@@ -1,5 +1,6 @@
 package az.freight.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import az.freight.dto.ApiResponse;
 import az.freight.dto.OrderDto;
 import az.freight.dto.PositionUpdateDto;
@@ -19,6 +20,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@PreAuthorize("hasRole('DISPATCHER')")
 @RequestMapping("/api/truck")
 @RequiredArgsConstructor
 public class TruckController {
