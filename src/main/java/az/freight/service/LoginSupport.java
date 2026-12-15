@@ -32,9 +32,11 @@ public class LoginSupport {
      * Hesab tapılmayıbsa (və ya aktiv deyilsə) {@code account = null} verin: eyni müddət gözlənilir və 401 atılır.
      * Səhv sirdə sayğac bazada atomik artır (çağıran {@code noRollbackFor = ApiException.class} işlətməlidir).
      * {@code onLocked} — blok bu cəhddə başlayanda (log üçün), null ola bilər.
+     *
+     * @return yoxlanmış hesab (heç vaxt null deyil: null hesabda 401 atılır)
      */
-    public void verify(LoginLockable account, String secret, String storedHash, String badCredentials,
-                       LoginCounter counter, Runnable onLocked) {
+    public <T extends LoginLockable> T verify(T account, String secret, String storedHash, String badCredentials,
+                                              LoginCounter counter, Runnable onLocked) {
         if (account == null) {
             encoder.matches(secret == null ? "" : secret, dummyHash);
             throw new ApiException(HttpStatus.UNAUTHORIZED, badCredentials);
@@ -46,6 +48,7 @@ public class LoginSupport {
         if (secret == null || storedHash == null || !encoder.matches(secret, storedHash)) {
             fail(account, badCredentials, counter, onLocked);
         }
+        return account;
     }
 
     /**
@@ -91,6 +94,14 @@ public class LoginSupport {
         if (expiresAt == null || Instant.now().isAfter(expiresAt)) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Sessiya bitib, yenidən daxil olun");
         }
+    }
+
+    /**
+     * Sessiya tapılmayıbsa və ya vaxtı keçibsə 401; əks halda sessiyanın özünü qaytarır (heç vaxt null deyil).
+     */
+    public <S> S requireAlive(S session, java.util.function.Function<S, Instant> expiresAt) {
+        requireAlive(session == null ? null : expiresAt.apply(session));
+        return session;
     }
 
     /** Logout üçün: token boşdursa null. */

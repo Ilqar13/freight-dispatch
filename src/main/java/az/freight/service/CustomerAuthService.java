@@ -45,8 +45,9 @@ public class CustomerAuthService {
 
     @Transactional(noRollbackFor = ApiException.class)
     public CustomerLoginResponse login(CustomerLoginRequest req) {
-        Customer c = customers.findByEmail(EmailUtil.normalize(req.getEmail())).orElse(null);
-        login.verify(c, req.getPassword(), c == null ? null : c.getPasswordHash(), BAD_CREDENTIALS, counter(), null);
+        Customer found = customers.findByEmail(EmailUtil.normalize(req.getEmail())).orElse(null);
+        Customer c = login.verify(found, req.getPassword(), found == null ? null : found.getPasswordHash(),
+                BAD_CREDENTIALS, counter(), null);
         // Blok yalnız düzgün paroldan sonra deyilir: əks halda hesabın mövcudluğu bəlli olardı
         if (c.getStatus() == CustomerStatus.BLOCKED) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Hesab bloklanıb. Dispetçerlə əlaqə saxlayın");
@@ -64,8 +65,8 @@ public class CustomerAuthService {
 
     @Transactional(readOnly = true)
     public Customer authenticate(String token) {
-        CustomerSession s = sessions.findById(login.hashOf(token)).orElse(null);
-        login.requireAlive(s == null ? null : s.getExpiresAt());
+        CustomerSession s = login.requireAlive(sessions.findById(login.hashOf(token)).orElse(null),
+                CustomerSession::getExpiresAt);
         Customer c = customers.findById(s.getCustomerId()).orElse(null);
         if (c == null || c.getStatus() == CustomerStatus.BLOCKED) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Hesab aktiv deyil");

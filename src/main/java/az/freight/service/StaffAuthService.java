@@ -55,9 +55,11 @@ public class StaffAuthService {
     @Transactional(noRollbackFor = ApiException.class)
     public StaffLoginResponse login(StaffLoginRequest req) {
         StaffUser found = users.findByEmail(EmailUtil.normalize(req.getEmail())).orElse(null);
-        StaffUser u = found != null && found.isActive() ? found : null;
-        Runnable onLocked = () -> log.warn("İşçi hesabı müvəqqəti bloklandı: {}", u.getEmail());
-        login.verify(u, req.getPassword(), u == null ? null : u.getPasswordHash(), BAD_CREDENTIALS, counter(), onLocked);
+        StaffUser active = found != null && found.isActive() ? found : null;
+        String email = active == null ? null : active.getEmail();
+        Runnable onLocked = () -> log.warn("İşçi hesabı müvəqqəti bloklandı: {}", email);
+        StaffUser u = login.verify(active, req.getPassword(), active == null ? null : active.getPasswordHash(),
+                BAD_CREDENTIALS, counter(), onLocked);
         if (u.isTotpEnabled()) {
             // Parol düzdür, amma 2FA kodu da lazımdır. Kod yoxdursa 428: tətbiq kod sahəsini göstərir (sayğac artmır)
             if (req.getCode() == null || req.getCode().isBlank()) {
@@ -81,8 +83,8 @@ public class StaffAuthService {
     /** Tokeni yoxlayır; etibarsızdırsa 401. */
     @Transactional(readOnly = true)
     public StaffUser authenticate(String token) {
-        StaffSession s = sessions.findById(login.hashOf(token)).orElse(null);
-        login.requireAlive(s == null ? null : s.getExpiresAt());
+        StaffSession s = login.requireAlive(sessions.findById(login.hashOf(token)).orElse(null),
+                StaffSession::getExpiresAt);
         StaffUser u = users.findById(s.getStaffId()).orElse(null);
         if (u == null || !u.isActive()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Hesab aktiv deyil");

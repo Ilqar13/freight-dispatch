@@ -54,8 +54,8 @@ public class DriverAuthService {
     @Transactional(noRollbackFor = ApiException.class)
     public DriverLoginResponse login(DriverLoginRequest req) {
         Driver found = drivers.findByEmail(EmailUtil.normalize(req.getEmail())).orElse(null);
-        Driver driver = found != null && found.isActive() ? found : null;
-        login.verify(driver, req.getPin(), driver == null ? null : driver.getPinHash(), BAD_CREDENTIALS,
+        Driver active = found != null && found.isActive() ? found : null;
+        Driver driver = login.verify(active, req.getPin(), active == null ? null : active.getPinHash(), BAD_CREDENTIALS,
                 counter(), null);
         login.succeeded(driver, counter());
 
@@ -71,8 +71,8 @@ public class DriverAuthService {
     /** Tokeni yoxlayır və sürücünü qaytarır; etibarsızdırsa 401. */
     @Transactional(readOnly = true)
     public Driver authenticate(String token) {
-        DriverSession s = sessions.findById(login.hashOf(token)).orElse(null);
-        login.requireAlive(s == null ? null : s.getExpiresAt());
+        DriverSession s = login.requireAlive(sessions.findById(login.hashOf(token)).orElse(null),
+                DriverSession::getExpiresAt);
         Driver d = drivers.findById(s.getDriverId()).orElse(null);
         if (d == null || !d.isActive()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Hesab aktiv deyil");
