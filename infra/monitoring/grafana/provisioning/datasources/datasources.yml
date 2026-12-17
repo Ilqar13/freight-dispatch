@@ -1,0 +1,30 @@
+# Grafana açılanda data source-lar özü yaradılır. Dəyərlər mühit dəyişənlərindən gəlir (parol fayla yazılmır).
+#   PROMETHEUS_URL       lokal: http://host.docker.internal:9090   server: http://prometheus:9090
+#   GRAFANA_DB_HOST      lokal: host.docker.internal:5432          server: db:5432
+#   GRAFANA_DB_PASSWORD  grafana_reader rolunun parolu (scripts/analytics/grafana-reader.sql)
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: ${PROMETHEUS_URL}
+    isDefault: true
+    editable: false
+
+  # Yalnız "analytics" görünüşlərini oxuya bilən rol: parol hash-ları, tokenlər, telefonlar görünmür.
+  - name: Freight DB (analytics)
+    uid: freight-db
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: ${GRAFANA_DB_HOST}
+    user: grafana_reader
+    editable: false
+    jsonData:
+      database: freight
+      sslmode: disable
+      postgresVersion: 1600
+      maxOpenConns: 3
+    secureJsonData:
+      password: ${GRAFANA_DB_PASSWORD}

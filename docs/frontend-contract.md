@@ -72,13 +72,14 @@ Hər cavab — uğurlu və xəta — eyni formadadır:
 | Status | Nə vaxt | `message` nümunəsi |
 |---|---|---|
 | 400 | validasiya (`@Valid`) | `tons: must be greater than 0, cargoType: must not be null` — `sahə: mesaj`, vergüllə |
-| 400 | səhv JSON / parametr tipi | `Invalid JSON`, `Invalid value for parameter: status` |
+| 400 | səhv JSON / parametr tipi | `Sorğunun JSON formatı səhvdir`, `Parametrin dəyəri yanlışdır: status` |
 | 401 | portal tokeni yox/bitib/hesab passiv | `Giriş tələb olunur`, `Sessiya bitib, yenidən daxil olun` |
 | 404 | qeyd yoxdur | `Sifariş tapılmadı: 12` |
 | 409 | status keçidi icazəsiz, maşın artıq məşğul, eyni anda redaktə, dublikat | `Status dəyişikliyi icazəli deyil: CREATED → IN_TRANSIT` |
 | 422 | uyğun maşın yoxdur / maşın yükə uyğun deyil | `Seçilən maşın bu yükə uyğun deyil` |
 | 429 | bir IP-dən çox giriş/qeydiyyat cəhdi (`Retry-After` başlığı, saniyə) və ya hesab müvəqqəti bloklanıb | `Çox cəhd. N saniyədən sonra yenidən yoxlayın` |
-| 500 | gözlənilməz | `Internal error` |
+| 500 | gözlənilməz | `Serverdə gözlənilməz xəta baş verdi, ...` |
+| 405 / 415 | yanlış metod / Content-Type | `Bu ünvan GET metodunu qəbul etmir (gözlənilən: [POST])` |
 
 ### Başlıqlar (headers)
 
@@ -94,7 +95,7 @@ Hər cavab — uğurlu və xəta — eyni formadadır:
 
 ### Rollar (dispetçer tətbiqi)
 
-Backend `StaffAuthInterceptor`-da yoxlayır; frontend menyunu və marşrutları eyni qaydaya görə gizlədir (`StaffContext.can`).
+Backend Spring Security-də yoxlayır (`az.freight.security.SecurityConfig`, rol iyerarxiyası + `@PreAuthorize`); frontend menyunu və marşrutları eyni qaydaya görə gizlədir (`StaffContext.can`).
 
 | Bölmə / endpoint | SUPER_ADMIN | ADMIN | DISPATCHER | EDITOR |
 |---|:-:|:-:|:-:|:-:|
@@ -221,7 +222,12 @@ Eyni statusa keçid xəta vermir, sifarişi olduğu kimi qaytarır. `CREATED/CAN
 | `GET /customer/orders/{id}` | — | `OrderDto` (frontenddə istifadə olunmur) |
 | `GET /customer/orders/{id}/events` | — | `OrderEventDto[]` |
 | `POST /customer/orders/{id}/cancel` | `{ reason? }` və ya `{}` | `OrderDto` |
-| `POST /customer/assistant` | `{ messages: [{ role: user\|assistant, content }] }` (≤30 mesaj, hər biri ≤2000) | `{ reply, order, ordersChanged }` |
+| `POST /customer/assistant` | `{ messages: [{ role: user\|assistant, content }] }` (≤30 mesaj, hər biri ≤2000) | `{ reply, order, ordersChanged, pending }` — `pending` təsdiq gözləyən layihədir (bax: mobile-contract.md §1.4) |
+| `POST /customer/password/forgot` | `{ email }` (token lazım deyil) | həmişə eyni mesaj; e-poçta `<CUSTOMER_APP_URL>/portal?reset=<token>` linki (30 dəq) |
+| `POST /customer/password/reset` | `{ token, password }` (token lazım deyil) | parol dəyişir, bütün sessiyalar bağlanır; köhnə/işlənmiş link → 400 |
+| `GET /customer/assistant/pending` | — | `PendingAction` və ya `null` |
+| `POST /customer/assistant/actions/{id}/confirm` | — | `{ reply, order, ordersChanged, pending }`; köhnə `id` → 409 |
+| `DELETE /customer/assistant/actions/{id}` | — | `{ reply, ... }`: layihə silinir |
 
 Sessiya `customer.session-hours` (24 saat).
 
@@ -455,3 +461,12 @@ Sürücü portalı:
 `DriverOrderDto.needsConfirm = true` → sürücüyə geri sayım və "Qəbul et / İmtina" göstərilir (`assignment.confirmDeadline`-a qədər). "Yola çıx" da qəbul sayılır.
 
 Bildiriş: dispetçerlərə `kind: "AUTOPILOT"` (maşın tapılmır, vaxtı keçib, dispetçerə qaytarıldı, rejim dəyişdi).
+
+## Hesab bərpası və iki mərhələli giriş (xülasə)
+
+| Kim | Parol/PİN unudulanda | İki mərhələli giriş |
+|---|---|---|
+| Müştəri | Özü: `POST /customer/password/forgot` → e-poçtda link → `POST /customer/password/reset` (SMTP lazımdır). Dispetçer də `PUT /customers/{id}/password` ilə sıfırlaya bilər | Yoxdur |
+| Sürücü | Dispetçer yeni PİN verir (`PUT /drivers/{id}/pin`, 6–8 rəqəm) | Yoxdur |
+| İşçi (dispetçer/admin) | Admin yeni parol təyin edir (İstifadəçilər) | Var (TOTP): `POST /staff/2fa/setup` → `{ secret, otpauthUrl }` (QR), `POST /staff/2fa/enable { code }`, `POST /staff/2fa/disable { password, code }`; admin: `POST /staff/users/{id}/2fa/reset`. Girişdə 2FA açıqdırsa və `code` yoxdursa **428** → kod sahəsini göstərib `POST /staff/login { email, password, code }` |
+

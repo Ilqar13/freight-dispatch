@@ -4,15 +4,17 @@ import jakarta.persistence.*;
 import java.time.Instant;
 import java.time.LocalDate;
 import lombok.Getter;
+import org.hibernate.annotations.DynamicUpdate;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /** Sürücü: e-poçt + PİN ilə daxil olur, bir maşına bağlıdır. */
 @Entity
+@DynamicUpdate
 @EntityListeners(az.freight.live.LiveEntityListener.class)
 @Table(name = "driver")
 @Getter @Setter @NoArgsConstructor
-public class Driver {
+public class Driver implements LoginLockable {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
@@ -57,4 +59,11 @@ public class Driver {
     @Column(name = "adr_certified", nullable = false) private boolean adrCertified;
     private String notes;
 
+
+    /**
+     * Eyni anda redaktə: ikinci yazan 409 alır (optimistic locking). Giriş sayğacları bazada ayrıca sorğu ilə
+     * yenilənir və versiyanı artırmır — sürücünün girişi admin formasını "köhnə" etmir.
+     */
+    @Version
+    private long version;
 }

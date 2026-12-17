@@ -1,5 +1,6 @@
 package az.freight.service;
 
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import az.freight.dto.DriverDto;
 import az.freight.dto.DriverLoginRequest;
 import az.freight.dto.DriverLoginResponse;
@@ -12,20 +13,12 @@ import az.freight.repository.DriverRepository;
 import az.freight.repository.DriverSessionRepository;
 import az.freight.repository.TruckRepository;
 import az.freight.util.EmailUtil;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
-import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
-import java.util.HexFormat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,81 +30,49 @@ import org.springframework.transaction.annotation.Transactional;
 public class DriverAuthService {
 
     private static final Logger log = LoggerFactory.getLogger(DriverAuthService.class);
-    private static final int MAX_FAILED = 5;
-    private static final long LOCK_MINUTES = 5;
     private static final String BAD_CREDENTIALS = "E-poçt və ya PİN yanlışdır";
 
     private final DriverRepository drivers;
     private final DriverSessionRepository sessions;
     private final TruckRepository trucks;
     private final DriverMapper mapper;
-    private final PasswordEncoder encoder;
+    private final LoginSupport login;
     private final long sessionHours;
-    /** Mövcud olmayan telefon üçün də eyni müddətdə yoxlama aparmaq (istifadəçi sayma hücumunun qarşısı). */
-    private final String dummyHash;
-    private final SecureRandom random = new SecureRandom();
 
     public DriverAuthService(DriverRepository drivers, DriverSessionRepository sessions, TruckRepository trucks,
-                             DriverMapper mapper, PasswordEncoder encoder,
+                             DriverMapper mapper, LoginSupport login,
                              @Value("${driver.session-hours:12}") long sessionHours) {
         this.drivers = drivers;
         this.sessions = sessions;
         this.trucks = trucks;
         this.mapper = mapper;
-        this.encoder = encoder;
+        this.login = login;
         this.sessionHours = sessionHours;
-        this.dummyHash = encoder.encode("dummy-pin-for-timing");
     }
 
     /** Uğursuz cəhd sayğacı yazılsın deyə ApiException-da rollback olmur. */
     @Transactional(noRollbackFor = ApiException.class)
     public DriverLoginResponse login(DriverLoginRequest req) {
-        Driver driver = drivers.findByEmail(EmailUtil.normalize(req.getEmail())).orElse(null);
-        if (driver == null || !driver.isActive()) {
-            encoder.matches(req.getPin(), dummyHash);
-            throw new ApiException(HttpStatus.UNAUTHORIZED, BAD_CREDENTIALS);
-        }
-        if (driver.getLockedUntil() != null && Instant.now().isBefore(driver.getLockedUntil())) {
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
-                    "Çox sayda uğursuz cəhd oldu. Bir neçə dəqiqədən sonra yenidən cəhd edin");
-        }
-        if (!encoder.matches(req.getPin(), driver.getPinHash())) {
-            int failed = driver.getFailedAttempts() + 1;
-            if (failed >= MAX_FAILED) {
-                driver.setLockedUntil(Instant.now().plus(Duration.ofMinutes(LOCK_MINUTES)));
-                failed = 0;
-            }
-            driver.setFailedAttempts(failed);
-            drivers.save(driver);
-            throw new ApiException(HttpStatus.UNAUTHORIZED, BAD_CREDENTIALS);
-        }
-        driver.setFailedAttempts(0);
-        driver.setLockedUntil(null);
-        drivers.save(driver);
+        Driver found = drivers.findByEmail(EmailUtil.normalize(req.getEmail())).orElse(null);
+        Driver active = found != null && found.isActive() ? found : null;
+        Driver driver = login.verify(active, req.getPin(), active == null ? null : active.getPinHash(), BAD_CREDENTIALS,
+                counter(), null);
+        login.succeeded(driver, counter());
 
-        byte[] raw = new byte[32];
-        random.nextBytes(raw);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
-
+        LoginSupport.Issued t = login.issue(sessionHours);
         DriverSession s = new DriverSession();
-        s.setTokenHash(sha256(token));
+        s.setTokenHash(t.hash());
         s.setDriverId(driver.getId());
-        s.setExpiresAt(Instant.now().plus(Duration.ofHours(sessionHours)));
+        s.setExpiresAt(t.expiresAt());
         sessions.save(s);
-
-        return new DriverLoginResponse(token, s.getExpiresAt(), toDto(driver));
+        return new DriverLoginResponse(t.token(), s.getExpiresAt(), toDto(driver));
     }
 
     /** Tokeni yoxlayır və sürücünü qaytarır; etibarsızdırsa 401. */
     @Transactional(readOnly = true)
     public Driver authenticate(String token) {
-        if (token == null || token.isBlank()) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Giriş tələb olunur");
-        }
-        DriverSession s = sessions.findById(sha256(token.trim())).orElse(null);
-        if (s == null || Instant.now().isAfter(s.getExpiresAt())) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Sessiya bitib, yenidən daxil olun");
-        }
+        DriverSession s = login.requireAlive(sessions.findById(login.hashOf(token)).orElse(null),
+                DriverSession::getExpiresAt);
         Driver d = drivers.findById(s.getDriverId()).orElse(null);
         if (d == null || !d.isActive()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Hesab aktiv deyil");
@@ -121,9 +82,8 @@ public class DriverAuthService {
 
     @Transactional
     public void logout(String token) {
-        if (token != null && !token.isBlank()) {
-            sessions.deleteById(sha256(token.trim()));
-        }
+        String hash = LoginSupport.hashOrNull(token);
+        if (hash != null) sessions.deleteById(hash);
     }
 
     @Transactional(readOnly = true)
@@ -132,6 +92,7 @@ public class DriverAuthService {
         return mapper.toDto(d, t, true);
     }
 
+    @SchedulerLock(name = "driver-sessions-purge", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     @Scheduled(cron = "0 15 * * * *")
     @Transactional
     public void purgeExpiredSessions() {
@@ -139,12 +100,8 @@ public class DriverAuthService {
         if (n > 0) log.debug("{} köhnə sürücü sessiyası silindi", n);
     }
 
-    private static String sha256(String value) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(md.digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+    /** Uğursuz giriş sayğacı bazada atomik yenilənir (LoginCounter). */
+    private LoginCounter counter() {
+        return new LoginCounter(drivers::incrementFailedAttempts, drivers::lockIfReached, drivers::resetFailedAttempts);
     }
 }

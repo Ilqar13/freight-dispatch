@@ -5,7 +5,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/** Yalnız spring-security-crypto istifadə olunur (tam Spring Security filtr zənciri əlavə olunmur). */
+/** Parollar və PIN-lər BCrypt ilə (Spring Security). Filtr zəncirləri: az.freight.security.SecurityConfig. */
 @Configuration
 public class PasswordConfig {
 

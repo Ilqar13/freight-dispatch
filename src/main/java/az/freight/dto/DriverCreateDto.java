@@ -14,6 +14,6 @@ public class DriverCreateDto extends DriverProfileDto {
     private String phone;
 
     @NotBlank(message = "PİN tələb olunur")
-    @Pattern(regexp = "\\d{4,8}", message = "PİN 4-8 rəqəmdən ibarət olmalıdır")
+    @Pattern(regexp = "\\d{6,8}", message = "PİN 6-8 rəqəmdən ibarət olmalıdır")
     private String pin;
 }

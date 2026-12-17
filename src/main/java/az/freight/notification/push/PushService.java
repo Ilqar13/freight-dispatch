@@ -1,5 +1,6 @@
 package az.freight.notification.push;
 
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import az.freight.notification.NotificationDto;
 import az.freight.notification.RecipientType;
 import java.util.HashMap;
@@ -103,8 +104,9 @@ public class PushService {
         return token.trim();
     }
 
+    @SchedulerLock(name = "push-tokens-purge", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     @Scheduled(cron = "0 40 3 * * *")
-    void purge() {
+    public void purge() {
         int n = store.purgeStale(props.staleDays());
         if (n > 0) log.info("{} köhnə push tokeni silindi", n);
     }

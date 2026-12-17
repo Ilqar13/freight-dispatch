@@ -13,6 +13,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl \
     && groupadd --system app && useradd --system --gid app --home /app app
 WORKDIR /app
 COPY --from=build --chown=app:app /src/target/*.jar /app/app.jar
+# Yüklənən fayllar (çat şəkilləri, səslər, təhvil şəkilləri): docker-compose-da "media" volume-u bura qoşulur
+RUN mkdir -p /app/uploads/media && chown -R app:app /app/uploads
 USER app
 EXPOSE 8080
 # Konteynerin yaddaş limitinə görə heap (sabit -Xmx əvəzinə); JAVA_OPTS ilə dəyişmək olar

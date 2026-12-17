@@ -20,6 +20,7 @@ public class DriverMapper {
         if (e == null) return null;
         DriverDto dto = new DriverDto();
         dto.setId(e.getId());
+        dto.setVersion(e.getVersion());
         dto.setFullName(e.getFullName());
         dto.setPhone(e.getPhone());
         dto.setActive(e.isActive());

@@ -93,6 +93,14 @@ public class OrderDto {
     private Payer payer;
     private boolean invoiceRequired;
 
+    /** Yalnız cavabda: server hesablayır, müştəri/dispetçer göndərsə nəzərə alınmır. */
+    private Double estimatedPrice;
+    private double discountPercent;
+    private String discountReason;
+    private az.freight.enums.PaymentStatus paymentStatus;
+    private Double paidAmount;
+    private Instant paidAt;
+
     /** Yalnız cavabda gəlir. */
     private OrderStatus status;
     private Instant createdAt;

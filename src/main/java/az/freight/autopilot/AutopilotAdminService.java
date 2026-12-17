@@ -29,6 +29,8 @@ public class AutopilotAdminService {
     private final OrderEventService eventLog;
     private final NotificationService notifications;
     private final AutopilotKick kick;
+    private final az.freight.audit.AuditLog audit;
+    private final com.fasterxml.jackson.databind.ObjectMapper json;
 
     public static boolean canEdit(StaffUser u) {
         return u.getRole() == StaffRole.SUPER_ADMIN || u.getRole() == StaffRole.ADMIN;
@@ -61,6 +63,7 @@ public class AutopilotAdminService {
             since = req.includePending() ? null : Instant.now();
         }
         store.saveSettings(s, since, actor);
+        auditSettings(old, s);
 
         if (old.mode() != s.mode()) {
             notifications.staffAlert(null, "AUTOPILOT", "🤖 Avtopilot: " + label(s.mode()),
@@ -94,5 +97,18 @@ public class AutopilotAdminService {
             case SUGGEST -> "təklif";
             case AUTO -> "avtomatik";
         };
+    }
+
+    /** Avtopilot ayarları JDBC ilə saxlanır (Hibernate hadisəsi yoxdur): dəyişən sahələr əl ilə jurnala yazılır. */
+    @SuppressWarnings("unchecked")
+    private void auditSettings(AutopilotSettings old, AutopilotSettings now) {
+        java.util.Map<String, Object> a = json.convertValue(old, java.util.Map.class);
+        java.util.Map<String, Object> b = json.convertValue(now, java.util.Map.class);
+        java.util.Map<String, Object> changes = new java.util.LinkedHashMap<>();
+        for (String k : b.keySet()) {
+            if (k.equals("activeSince") || java.util.Objects.equals(a.get(k), b.get(k))) continue;
+            changes.put(k, java.util.Map.of("from", String.valueOf(a.get(k)), "to", String.valueOf(b.get(k))));
+        }
+        if (!changes.isEmpty()) audit.record("UPDATE", "AUTOPILOT", null, "Avtopilot ayarları", changes);
     }
 }

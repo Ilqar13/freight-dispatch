@@ -464,7 +464,7 @@ public class FleetPlanner {
         return Math.round(d * 10) / 10.0;
     }
 
-    static String fmt(double d) {
+    public static String fmt(double d) {
         return d == Math.rint(d) ? String.valueOf((long) d) : String.format(Locale.ROOT, "%.1f", d);
     }
 

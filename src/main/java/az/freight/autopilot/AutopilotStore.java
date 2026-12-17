@@ -127,6 +127,10 @@ public class AutopilotStore {
         if (n > 0) LiveFeed.record(LiveChange.of("AUTOPILOT", orderId, orderId, null, "NOTE"));
     }
 
+    public boolean isManualOnly(long orderId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT manual_only FROM orders WHERE id = ?", Boolean.class, orderId));
+    }
+
     public void manualOnly(long orderId, boolean manual) {
         jdbc.update("UPDATE orders SET manual_only = ? WHERE id = ?", manual, orderId);
         LiveFeed.record(LiveChange.of("AUTOPILOT", orderId, orderId, null, "MANUAL"));

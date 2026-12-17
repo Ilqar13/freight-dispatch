@@ -32,7 +32,7 @@ class DispatchFlowIntegrationTest extends IntegrationTestBase {
         assertThat(put("/api/order/" + order + "/status", obj().put("status", "DELIVERED"), STAFF, adminToken()).status())
                 .isEqualTo(409);
 
-        String driver = driverLogin(driverEmail, "4321");
+        String driver = driverLogin(driverEmail, "654321");
         // Sürücüyə təyinat bildirişi gəlir (təyinatı dispetçer etdi)
         awaitNotification("driver", DRIVER, driver, kindForOrder("ASSIGNED", order));
         assertThat(ok(get("/api/driver/orders", DRIVER, driver)).data().toString()).contains("\"id\":" + order);
@@ -61,13 +61,16 @@ class DispatchFlowIntegrationTest extends IntegrationTestBase {
         newDriver(far);
 
         long order = newOrder(41.01, 47.51, 41.10, 47.70);
-        Resp r = ok(post("/api/order/" + order + "/dispatch", null, STAFF, adminToken()));
+        // /dispatch yalnız namizədləri göstərir (ən yaxşısı birinci), /assign (boş gövdə) isə təyin edir
+        Resp preview = ok(post("/api/order/" + order + "/dispatch", null, STAFF, adminToken()));
+        assertThat(preview.data().path(0).path("truckId").asLong()).isEqualTo(near);
+        Resp r = ok(post("/api/order/" + order + "/assign", null, STAFF, adminToken()));
         assertThat(r.data().path("truckId").asLong()).isEqualTo(near);
 
         // Maye yükü üçün sisternlər yoxdur → avtomatik təyinat alınmır
         long liquid = ok(post("/api/order", orderBody(41.02, 47.52, 41.12, 47.72).put("cargoType", "LIQUID"),
                 STAFF, adminToken())).id();
-        assertThat(post("/api/order/" + liquid + "/dispatch", null, STAFF, adminToken()).status()).isEqualTo(422);
+        assertThat(post("/api/order/" + liquid + "/assign", null, STAFF, adminToken()).status()).isEqualTo(422);
         assertThat(orderStatus(liquid)).isEqualTo("CREATED");
     }
 
@@ -85,7 +88,7 @@ class DispatchFlowIntegrationTest extends IntegrationTestBase {
     @DisplayName("Sürücü telefonundan GPS göndərir: maşının mövqeyi yenilənir; maşınsız sürücüyə 409")
     void driverSendsPosition() {
         long truck = newTruck(41.80, 44.70);
-        String driver = driverLogin(newDriver(truck), "4321");
+        String driver = driverLogin(newDriver(truck), "654321");
         ok(post("/api/driver/position", obj().put("lat", 41.8234).put("lon", 44.7876), DRIVER, driver));
         JsonNode t = ok(get("/api/truck/" + truck, STAFF, adminToken())).data();
         assertThat(t.path("lat").asDouble()).isEqualTo(41.8234);

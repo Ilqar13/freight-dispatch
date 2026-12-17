@@ -8,10 +8,17 @@ import jakarta.persistence.*;
 import java.time.Instant;
 import java.time.LocalDate;
 import lombok.Getter;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.OptimisticLock;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+/**
+ * {@code @Version} yalnız pasport sahələrini qoruyur: GPS (hər bir neçə saniyədə) və status (təyinatda, onsuz da
+ * DB kilidi ilə) versiyanı artırmır — yoxsa dispetçerin açıq redaktə forması daim 409 alardı.
+ */
 @Entity
+@DynamicUpdate
 @EntityListeners(az.freight.live.LiveEntityListener.class)
 @Table(name = "truck")
 @Getter @Setter @NoArgsConstructor
@@ -31,15 +38,19 @@ public class Truck {
     @Column(name = "cost_per_km", nullable = false)
     private double costPerKm;
 
+    @OptimisticLock(excluded = true)
     @Enumerated(EnumType.STRING) @Column(nullable = false)
     private TruckStatus status = TruckStatus.FREE;
 
+    @OptimisticLock(excluded = true)
     @Column(nullable = false)
     private double lat;
 
+    @OptimisticLock(excluded = true)
     @Column(nullable = false)
     private double lon;
 
+    @OptimisticLock(excluded = true)
     @Column(name = "position_updated_at", nullable = false)
     private Instant positionUpdatedAt = Instant.now();
 

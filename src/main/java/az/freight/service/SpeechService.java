@@ -62,8 +62,20 @@ public class SpeechService {
         } catch (Exception e) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Səs faylı oxunmadı");
         }
-        String name = audio.getOriginalFilename() == null || audio.getOriginalFilename().isBlank()
-                ? "voice.webm" : audio.getOriginalFilename();
+        return send(bytes, audio.getOriginalFilename());
+    }
+
+    /** Artıq oxunmuş səs (məs. canlı dəstəkdə saxlanmış səs mesajı). Limit sayğacı işləyir. */
+    public String transcribe(String who, byte[] bytes, String fileName) {
+        if (!enabled) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Səs tanıma serverdə qoşulmayıb");
+        if (bytes == null || bytes.length == 0) throw new ApiException(HttpStatus.BAD_REQUEST, "Səs faylı boşdur");
+        if (bytes.length > MAX_BYTES) throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "Səs faylı çox böyükdür (maks. 5 MB)");
+        limit(who);
+        return send(bytes, fileName);
+    }
+
+    private String send(byte[] bytes, String fileName) {
+        String name = fileName == null || fileName.isBlank() ? "voice.webm" : fileName;
         MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
         form.add("audio", new ByteArrayResource(bytes) {
             @Override

@@ -92,7 +92,7 @@ public class LiveFeed {
     }
 
     private void dispatch(Collection<LiveChange> changes) {
-        if (changes.isEmpty() || hub.connections() == 0) return;
+        if (changes.isEmpty() || !hub.hasListeners()) return;
         try {
             sender.execute(() -> changes.forEach(this::deliver));
         } catch (RuntimeException e) {

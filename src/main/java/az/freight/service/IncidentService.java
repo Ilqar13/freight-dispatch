@@ -19,6 +19,7 @@ import az.freight.event.IncidentReportedEvent;
 import az.freight.event.ReplacementAssignedEvent;
 import az.freight.exception.ApiException;
 import az.freight.exception.ResourceNotFoundException;
+import az.freight.filter.TruckEligibility;
 import az.freight.filter.TruckFilter;
 import az.freight.mapper.IncidentMapper;
 import az.freight.repository.AssignmentRepository;
@@ -28,13 +29,18 @@ import az.freight.repository.OrderRepository;
 import az.freight.repository.TruckRepository;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -62,6 +68,7 @@ public class IncidentService {
     private final RouteClient routes;
     private final ScoringService scorer;
     private final List<TruckFilter> filters;
+    private final TruckEligibility eligibility;
     private final DispatchProperties props;
     private final OrderEventService eventLog;
     private final ApplicationEventPublisher publisher;
@@ -205,9 +212,7 @@ public class IncidentService {
         if (t.getStatus() != TruckStatus.FREE) {
             throw new ApiException(HttpStatus.CONFLICT, "Seçilən maşın hazırda boş deyil");
         }
-        if (!order.getCargoType().truckTypeNames().contains(t.getType().name()) || t.getCapacityTons() < order.getTons()) {
-            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "Seçilən maşın bu yükə uyğun deyil");
-        }
+        eligibility.requireChosen(t, order, "Seçilən maşın bu yükə uyğun deyil");
         RouteInfo pickup = routes.route(t.getLat(), t.getLon(), inc.getLat(), inc.getLon());
         RouteInfo onward = routes.route(inc.getLat(), inc.getLon(), order.getDestLat(), order.getDestLon());
         assignReplacement(inc, order, t, pickup, onward, scorer.rescueScore(order, t, pickup, onward),
@@ -325,7 +330,8 @@ public class IncidentService {
     @Transactional(readOnly = true)
     public Page<IncidentDto> list(IncidentStatus status, Pageable pageable) {
         Page<Incident> page = status == null ? incidents.findAll(pageable) : incidents.findByStatus(status, pageable);
-        return page.map(this::view);
+        List<IncidentDto> dtos = views(page.getContent());
+        return new PageImpl<>(dtos, page.getPageable(), page.getTotalElements());
     }
 
     @Transactional(readOnly = true)
@@ -350,12 +356,48 @@ public class IncidentService {
     }
 
     IncidentDto view(Incident i) {
-        Truck truck = trucks.findById(i.getTruckId()).orElse(null);
-        Driver driver = i.getDriverId() == null ? null : drivers.findById(i.getDriverId()).orElse(null);
-        Truck repl = i.getReplacementTruckId() == null ? null : trucks.findById(i.getReplacementTruckId()).orElse(null);
-        Driver replDriver = repl == null ? null : drivers.findFirstByTruckIdAndActiveTrue(repl.getId()).orElse(null);
-        Assignment ra = i.getReplacementAssignmentId() == null ? null
-                : assignments.findById(i.getReplacementAssignmentId()).orElse(null);
-        return mapper.toDto(i, truck, driver, repl, replDriver, ra);
+        return views(List.of(i)).get(0);
+    }
+
+    /** Siyahı üçün: maşın, sürücü və təyinatlar hər nasazlıq üçün ayrıca yox, toplu (4 sorğu) yüklənir. */
+    List<IncidentDto> views(List<Incident> list) {
+        if (list.isEmpty()) return List.of();
+        Set<Long> truckIds = new HashSet<>();
+        Set<Long> driverIds = new HashSet<>();
+        Set<Long> replIds = new HashSet<>();
+        Set<Long> assignmentIds = new HashSet<>();
+        for (Incident i : list) {
+            if (i.getTruckId() != null) truckIds.add(i.getTruckId());
+            if (i.getDriverId() != null) driverIds.add(i.getDriverId());
+            if (i.getReplacementTruckId() != null) {
+                truckIds.add(i.getReplacementTruckId());
+                replIds.add(i.getReplacementTruckId());
+            }
+            if (i.getReplacementAssignmentId() != null) assignmentIds.add(i.getReplacementAssignmentId());
+        }
+        Map<Long, Truck> truckById = byId(trucks.findAllById(truckIds), Truck::getId);
+        Map<Long, Driver> driverById = byId(drivers.findAllById(driverIds), Driver::getId);
+        Map<Long, Assignment> assignmentById = byId(assignments.findAllById(assignmentIds), Assignment::getId);
+        Map<Long, Driver> driverByTruck = new HashMap<>();
+        if (!replIds.isEmpty()) {
+            for (Driver d : drivers.findByTruckIdInAndActiveTrue(replIds)) driverByTruck.putIfAbsent(d.getTruckId(), d);
+        }
+        List<IncidentDto> out = new ArrayList<>(list.size());
+        for (Incident i : list) {
+            Truck repl = i.getReplacementTruckId() == null ? null : truckById.get(i.getReplacementTruckId());
+            out.add(mapper.toDto(i,
+                    truckById.get(i.getTruckId()),
+                    i.getDriverId() == null ? null : driverById.get(i.getDriverId()),
+                    repl,
+                    repl == null ? null : driverByTruck.get(repl.getId()),
+                    i.getReplacementAssignmentId() == null ? null : assignmentById.get(i.getReplacementAssignmentId())));
+        }
+        return out;
+    }
+
+    private static <T> Map<Long, T> byId(Iterable<T> items, java.util.function.Function<T, Long> id) {
+        Map<Long, T> m = new HashMap<>();
+        for (T t : items) m.put(id.apply(t), t);
+        return m;
     }
 }

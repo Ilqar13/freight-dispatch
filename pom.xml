@@ -13,6 +13,10 @@
   <version>0.1.0-SNAPSHOT</version>
   <name>freight-dispatch</name>
   <properties>
+    <shedlock.version>5.16.0</shedlock.version>
+    <!-- Keyfiyyət qapısı: sətir örtüyü bundan aşağı düşsə build sınır (mvn -Djacoco.minLine=0.5 ilə dəyişmək olar) -->
+    <jacoco.minLine>0.60</jacoco.minLine>
+    <jacoco.minLineCritical>0.75</jacoco.minLineCritical>
     <java.version>21</java.version>
     <!-- Docker Desktop 4.52+ (Docker Engine 29) köhnə API-ni qəbul etmir: Spring Boot 3.3-ün gətirdiyi
          Testcontainers 1.19 "Docker is not available" deyir. 1.21.4 yeni API ilə işləyir. -->
@@ -30,9 +34,18 @@
     <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-database-postgresql</artifactId></dependency>
     <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><scope>runtime</scope></dependency>
     <dependency><groupId>org.springdoc</groupId><artifactId>springdoc-openapi-starter-webmvc-ui</artifactId><version>2.6.0</version></dependency>
-    <dependency><groupId>org.springframework.security</groupId><artifactId>spring-security-crypto</artifactId></dependency>
+    <!-- Spring Security: realm-lərə görə filtr zəncirləri, rol iyerarxiyası, @PreAuthorize, BCrypt (az.freight.security) -->
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-security</artifactId></dependency>
+    <!-- Bir neçə instans üçün (app.redis.enabled=true); söndürülübsə qoşulmur -->
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-data-redis</artifactId></dependency>
+    <!-- Metriklər: /actuator/prometheus (METRICS_TOKEN ilə qorunur) -->
+    <dependency><groupId>io.micrometer</groupId><artifactId>micrometer-registry-prometheus</artifactId></dependency>
+    <!-- Planlı işlər bir neçə instansda eyni anda işləməsin (DB kilidi) -->
+    <dependency><groupId>net.javacrumbs.shedlock</groupId><artifactId>shedlock-spring</artifactId><version>${shedlock.version}</version></dependency>
+    <dependency><groupId>net.javacrumbs.shedlock</groupId><artifactId>shedlock-provider-jdbc-template</artifactId><version>${shedlock.version}</version></dependency>
     <dependency><groupId>org.projectlombok</groupId><artifactId>lombok</artifactId><optional>true</optional></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.springframework.security</groupId><artifactId>spring-security-test</artifactId><scope>test</scope></dependency>
     <!-- İnteqrasiya testləri: real PostGIS konteynerdə (Docker lazımdır; Docker yoxdursa testlər ötürülür) -->
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-testcontainers</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.testcontainers</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
@@ -54,6 +67,100 @@
             <api.version>1.44</api.version>
           </systemPropertyVariables>
         </configuration>
+      </plugin>
+      <!-- Test örtüyü: target/site/jacoco/index.html (CI artefakt kimi yükləyir) -->
+      <plugin>
+        <groupId>org.jacoco</groupId>
+        <artifactId>jacoco-maven-plugin</artifactId>
+        <version>0.8.12</version>
+        <executions>
+          <execution>
+            <id>prepare-agent</id>
+            <goals><goal>prepare-agent</goal></goals>
+          </execution>
+          <execution>
+            <id>report</id>
+            <phase>verify</phase>
+            <goals><goal>report</goal></goals>
+          </execution>
+          <execution>
+            <id>check</id>
+            <phase>verify</phase>
+            <goals><goal>check</goal></goals>
+            <configuration>
+              <rules>
+                <rule>
+                  <element>BUNDLE</element>
+                  <limits>
+                    <limit>
+                      <counter>LINE</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>${jacoco.minLine}</minimum>
+                    </limit>
+                  </limits>
+                </rule>
+                <!-- Əsas biznes məntiqi: ayrıca, daha yüksək hədd (təyinat, nasazlıq, status keçidləri, köməkçi, giriş) -->
+                <rule>
+                  <element>CLASS</element>
+                  <includes>
+                    <include>az.freight.service.DispatchService</include>
+                    <include>az.freight.service.IncidentService</include>
+                    <include>az.freight.service.OrderService</include>
+                    <include>az.freight.service.LoginSupport</include>
+                    <include>az.freight.security.TokenAuthenticationFilter</include>
+                    <include>az.freight.security.RealmTokenAuthenticationProvider</include>
+                    <include>az.freight.service.assistant.AssistantTools</include>
+                    <include>az.freight.service.assistant.Confirmation</include>
+                    <include>az.freight.service.assistant.PendingActions</include>
+                    <include>az.freight.autopilot.AutopilotService</include>
+                    <!-- Pul: qiymət, endirim, ödəniş -->
+                    <include>az.freight.pricing.Pricing</include>
+                    <include>az.freight.pricing.DiscountPolicy</include>
+                    <include>az.freight.payment.PaymentService</include>
+                  </includes>
+                  <limits>
+                    <limit>
+                      <counter>LINE</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>${jacoco.minLineCritical}</minimum>
+                    </limit>
+                  </limits>
+                </rule>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+        <configuration>
+          <!-- Məntiqi olmayan siniflər örtüyə daxil edilmir -->
+          <excludes>
+            <exclude>az/freight/dto/**</exclude>
+            <exclude>az/freight/entity/**</exclude>
+            <exclude>az/freight/enums/**</exclude>
+            <exclude>az/freight/event/**</exclude>
+            <exclude>az/freight/FreightApplication*</exclude>
+            <exclude>az/freight/config/DevDriverSeeder*</exclude>
+          </excludes>
+        </configuration>
+      </plugin>
+      <!-- Statik analiz: yüksək prioritetli tapıntı build-i sındırır (mvn verify) -->
+      <plugin>
+        <groupId>com.github.spotbugs</groupId>
+        <artifactId>spotbugs-maven-plugin</artifactId>
+        <version>4.8.6.2</version>
+        <configuration>
+          <effort>Max</effort>
+          <threshold>High</threshold>
+          <failOnError>true</failOnError>
+          <xmlOutput>true</xmlOutput>
+          <excludeFilterFile>spotbugs-exclude.xml</excludeFilterFile>
+        </configuration>
+        <executions>
+          <execution>
+            <id>spotbugs</id>
+            <phase>verify</phase>
+            <goals><goal>check</goal></goals>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>

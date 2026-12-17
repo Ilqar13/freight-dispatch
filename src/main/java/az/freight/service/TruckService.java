@@ -64,6 +64,7 @@ public class TruckService {
     public TruckDto update(Long id, TruckDto dto) {
         validate(dto);
         Truck t = find(id);
+        Versions.check(dto.getVersion(), t.getVersion());
         String plate = dto.getPlate().trim().toUpperCase();
         repository.findByPlate(plate).ifPresent(other -> {
             if (!other.getId().equals(id)) {
@@ -71,6 +72,7 @@ public class TruckService {
             }
         });
         mapper.apply(t, dto);
+        repository.flush();   // yeni versiya cavaba düşsün
         return withDriver(mapper.toDto(t), driversByTruck(List.of(id)).get(id));
     }
 

@@ -2,14 +2,14 @@ name: CI
 
 on:
   push:
-    branches: [master, main]
+    branches: ['**']        # hər branch: serverə getməzdən əvvəl yoxlansın
   pull_request:
 
 jobs:
   verify:
     name: Build + testlər (Java 21, PostGIS)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -20,16 +20,40 @@ jobs:
           cache: maven
 
       # İnteqrasiya testləri Testcontainers ilə postgis/postgis konteynerini özü qaldırır (runner-də Docker var)
+      # Testlər + JaCoCo örtüyü (minimum 60% sətir) + SpotBugs (yüksək prioritet) — hər biri build-i sındıra bilər
       - name: mvn verify
         run: mvn -B -ntp verify
 
-      - name: Test hesabatları
+      - name: Test örtüyü (xülasə)
+        if: always()
+        run: |
+          if [ -f target/site/jacoco/jacoco.csv ]; then
+            awk -F, 'NR>1 {m+=$8; c+=$9} END {if (m+c>0) printf "Sətir örtüyü: %.1f%%\n", 100*c/(m+c)}' target/site/jacoco/jacoco.csv \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Hesabatlar
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: surefire-reports
-          path: target/surefire-reports/
+          name: reports
+          path: |
+            target/surefire-reports/
+            target/failsafe-reports/
+            target/site/jacoco/
+            target/spotbugsXml.xml
           if-no-files-found: ignore
+
+  dependency-review:
+    name: Asılılıq təhlükəsizliyi (PR)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    continue-on-error: true   # private repo-da GitHub Advanced Security tələb edə bilər
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
 
   docker:
     name: Docker image yığılır

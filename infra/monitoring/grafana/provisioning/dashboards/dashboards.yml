@@ -1,0 +1,12 @@
+# Panellər infra/monitoring/grafana/dashboards qovluğundan yüklənir ("Freight Dispatch" qovluğu).
+# Grafana-da dəyişiklik etmək olar, amma faylı yeniləmək üçün: Dashboard → Export → JSON → bu qovluğa yazın.
+apiVersion: 1
+
+providers:
+  - name: freight
+    folder: Freight Dispatch
+    type: file
+    allowUiUpdates: true
+    updateIntervalSeconds: 60
+    options:
+      path: /etc/grafana/dashboards

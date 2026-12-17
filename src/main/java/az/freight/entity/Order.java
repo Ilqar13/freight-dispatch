@@ -101,6 +101,16 @@ public class Order {
     @Enumerated(EnumType.STRING) @Column(name = "payment_method") private PaymentMethod paymentMethod;
     @Enumerated(EnumType.STRING) private Payer payer;
     @Column(name = "invoice_required", nullable = false) private boolean invoiceRequired;
+    /** Endirimsiz təxmini qiymət (server hesablayır, V114). */
+    @Column(name = "estimated_price") private Double estimatedPrice;
+    @Column(name = "discount_percent", nullable = false) private double discountPercent;
+    @Column(name = "discount_reason") private String discountReason;
+    @Enumerated(EnumType.STRING) @Column(name = "payment_status", nullable = false)
+    private az.freight.enums.PaymentStatus paymentStatus = az.freight.enums.PaymentStatus.UNPAID;
+    @Column(name = "paid_amount") private Double paidAmount;
+    @Column(name = "paid_at") private Instant paidAt;
+    /** Çatdırılma anı (V116): hesab-fakturanın tarixi. */
+    @Column(name = "delivered_at") private Instant deliveredAt;
 
     // Avtopilot (V108). Yalnız oxunur: bu sütunlara AutopilotStore JDBC ilə yazır, JPA üzərinə yazmasın
     @Column(name = "manual_only", insertable = false, updatable = false) private boolean manualOnly;

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Səs-küy: Lombok getter/setter-ləri və Spring bean-ləri üçün tipik, real xəta deyil -->
+<FindBugsFilter>
+  <Match><Bug pattern="EI_EXPOSE_REP"/></Match>
+  <Match><Bug pattern="EI_EXPOSE_REP2"/></Match>
+  <Match><Bug pattern="CT_CONSTRUCTOR_THROW"/></Match>
+  <Match><Bug pattern="SPRING_ENDPOINT"/></Match>
+  <!-- Epoint protokolu imzanı SHA-1 ilə tələb edir (base64(sha1(private + data + private))): seçim bizdə deyil -->
+  <Match><Class name="az.freight.payment.EpointGateway"/><Bug pattern="WEAK_MESSAGE_DIGEST_SHA1"/></Match>
+</FindBugsFilter>

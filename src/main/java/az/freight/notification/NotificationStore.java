@@ -19,11 +19,13 @@ public class NotificationStore {
 
     private static final RowMapper<NotificationDto> ROW = (rs, i) -> new NotificationDto(
             rs.getLong("id"), (Long) rs.getObject("order_id"), rs.getString("order_no"), rs.getString("kind"),
-            rs.getString("title"), rs.getString("body"), rs.getTimestamp("created_at").toInstant());
+            rs.getString("title"), rs.getString("body"), rs.getTimestamp("created_at").toInstant(),
+            rs.getObject("r_stars") == null ? null : new NotificationDto.Rating(rs.getInt("r_stars"), rs.getString("r_comment")));
 
     private static final String SELECT = """
-            SELECT n.id, n.order_id, o.order_no, n.kind, n.title, n.body, n.created_at
+            SELECT n.id, n.order_id, o.order_no, n.kind, n.title, n.body, n.created_at, r.stars AS r_stars, r.comment AS r_comment
             FROM notification n LEFT JOIN orders o ON o.id = n.order_id
+                 LEFT JOIN order_rating r ON r.order_id = n.order_id AND n.recipient_type = 'CUSTOMER' AND n.kind = 'DELIVERED'
             """;
 
     @Transactional

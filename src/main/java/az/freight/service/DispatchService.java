@@ -16,15 +16,20 @@ import az.freight.enums.TruckStatus;
 import az.freight.event.TruckAssignedEvent;
 import az.freight.exception.ApiException;
 import az.freight.exception.ResourceNotFoundException;
+import az.freight.filter.TruckEligibility;
 import az.freight.filter.TruckFilter;
 import az.freight.util.GeoUtils;
 import az.freight.mapper.AssignmentMapper;
 import az.freight.repository.AssignmentRepository;
 import az.freight.repository.OrderRepository;
 import az.freight.repository.TruckRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -42,10 +47,12 @@ public class DispatchService {
     private final RouteClient routes;
     private final ScoringService scorer;
     private final List<TruckFilter> filters;
+    private final TruckEligibility eligibility;
     private final DispatchProperties props;
     private final ApplicationEventPublisher events;
     private final IncidentService incidents;
     private final OrderEventService eventLog;
+    private final EntityManager em;
 
     /** Təklif: sifariş üçün namizəd maşınlar, ən yaxşıdan başlayaraq. Heç nə dəyişmir. */
     @Transactional(readOnly = true)
@@ -84,13 +91,14 @@ public class DispatchService {
         return out;
     }
 
-    /** Təyinat: truckId verilməyibsə ən yaxşı namizəd seçilir (operator isə istənilən namizədi seçə bilər). */
+    /**
+     * Təyinat: truckId verilməyibsə ən yaxşı namizəd seçilir (operator isə istənilən namizədi seçə bilər).
+     * Namizədlər kilidsiz sıralanır (marşrut hesabı uzun çəkə bilər), kilid yalnız seçimdən sonra, qısa müddətə alınır.
+     */
     @Transactional
     public AssignmentDto assign(Long orderId, Long truckId, String user) {
-        Order order = orders.findForUpdate(orderId).orElseThrow(() -> ResourceNotFoundException.of("Sifariş", orderId));
-        if (order.getStatus() != OrderStatus.CREATED) {
-            throw new ApiException(HttpStatus.CONFLICT, "Sifarişə artıq maşın təyin olunub və ya sifariş bağlanıb");
-        }
+        Order order = orders.findById(orderId).orElseThrow(() -> ResourceNotFoundException.of("Sifariş", orderId));
+        ensureOpen(order);
 
         List<Candidate> ranked = rank(order);
         if (ranked.isEmpty()) {
@@ -100,31 +108,32 @@ public class DispatchService {
                 ? ranked.get(0)
                 : ranked.stream().filter(c -> c.getTruckId().equals(truckId)).findFirst()
                         .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Seçilən maşın bu sifariş üçün uyğun deyil"));
+        return book(order, chosen, truckId == null ? "AUTO" : (user == null ? "OPERATOR" : user));
+    }
 
-        // Eyni maşını iki sifarişə verməmək üçün sətir kilidi
-        Truck truck = trucks.findForUpdate(chosen.getTruckId())
-                .orElseThrow(() -> ResourceNotFoundException.of("Maşın", chosen.getTruckId()));
+    /**
+     * Artıq sıralanmış namizədi təyin edir (avtopilot: {@link #preview} nəticəsindən seçib). Təkrar sıralama yoxdur;
+     * sifariş və maşın kilid altında yenidən yoxlanılır.
+     */
+    @Transactional
+    public AssignmentDto assignCandidate(Long orderId, Candidate chosen, String user) {
+        Order order = orders.findById(orderId).orElseThrow(() -> ResourceNotFoundException.of("Sifariş", orderId));
+        return book(order, chosen, user == null ? "AUTO" : user);
+    }
+
+    private AssignmentDto book(Order order, Candidate chosen, String assignedBy) {
+        // Kilid + təzə vəziyyət: sıralama zamanı başqası sifarişi və ya maşını götürmüş ola bilər
+        lockFresh(order);
+        ensureOpen(order);
+        Truck truck = trucks.findById(chosen.getTruckId()).orElseThrow(() -> ResourceNotFoundException.of("Maşın", chosen.getTruckId()));
+        lockFresh(truck);
         if (truck.getStatus() != TruckStatus.FREE) {
             throw new ApiException(HttpStatus.CONFLICT, "Maşın artıq başqa sifarişə təyin olunub, yenidən cəhd edin");
         }
-        truck.setStatus(TruckStatus.BUSY);
-        order.setStatus(OrderStatus.TRUCK_ASSIGNED);
-
-        Assignment a = new Assignment();
-        a.setOrderId(order.getId());
-        a.setTruckId(truck.getId());
-        a.setDistanceKm(chosen.getDistanceKm());
-        a.setEtaHours(chosen.getEtaHours());
-        a.setCost(chosen.getCost());
-        a.setScore(chosen.getScore());
-        a.setReason(String.join("; ", chosen.getReasons()));
-        a.setAssignedBy(truckId == null ? "AUTO" : (user == null ? "OPERATOR" : user));
-        assignments.save(a);
-
-        eventLog.log(order.getId(), OrderEventType.ASSIGNED,
-                truck.getPlate() + " maşını təyin olundu (" + a.getAssignedBy() + ")", a.getAssignedBy());
-        events.publishEvent(new TruckAssignedEvent(order.getId(), truck.getId(), truck.getPlate(), chosen.getEtaHours()));
-        return assignmentMapper.toDto(a);
+        eligibility.requireChosen(truck, order, "Seçilən maşın bu yükə uyğun deyil");
+        Assignment a = newAssignment(order, truck, new RouteInfo(chosen.getDistanceKm(), chosen.getEtaHours()),
+                chosen.getCost(), chosen.getScore(), String.join("; ", chosen.getReasons()), assignedBy);
+        return save(order, truck, a, OrderEventType.ASSIGNED, truck.getPlate() + " maşını təyin olundu (" + assignedBy + ")");
     }
 
     /**
@@ -141,29 +150,12 @@ public class DispatchService {
         if (truck.getStatus() != TruckStatus.FREE) {
             throw new ApiException(HttpStatus.CONFLICT, "Maşınınız hazırda boş deyil (aktiv reysiniz və ya texniki xidmətdə)");
         }
-        if (!order.getCargoType().truckTypeNames().contains(truck.getType().name())
-                || truck.getCapacityTons() < order.getTons()) {
-            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "Maşınınız bu yükə uyğun deyil");
-        }
+        // Sənədlər, sürücü vəsiqəsi, ADR və s.: hovuzdan götürəndə də avtomatik təyinatdakı qaydalar
+        eligibility.requireChosen(truck, order, "Maşınınız bu yükə uyğun deyil");
         RouteInfo route = trip(truck, order, loadedLeg(order));
-
-        truck.setStatus(TruckStatus.BUSY);
-        order.setStatus(OrderStatus.TRUCK_ASSIGNED);
-
-        Assignment a = new Assignment();
-        a.setOrderId(order.getId());
-        a.setTruckId(truck.getId());
-        a.setDistanceKm(route.km());
-        a.setEtaHours(route.hours());
-        a.setCost(scorer.cost(truck, route));
-        a.setScore(scorer.score(order, truck, route));
-        a.setReason("Sürücü özü qəbul etdi");
-        a.setAssignedBy("DRIVER:" + driverName);
-        assignments.save(a);
-
-        eventLog.log(orderId, OrderEventType.ACCEPTED, driverName + " sifarişi qəbul etdi (" + truck.getPlate() + ")", driverName);
-        events.publishEvent(new TruckAssignedEvent(order.getId(), truck.getId(), truck.getPlate(), route.hours()));
-        return assignmentMapper.toDto(a);
+        Assignment a = newAssignment(order, truck, route, scorer.cost(truck, route), scorer.score(order, truck, route),
+                "Sürücü özü qəbul etdi", "DRIVER:" + driverName);
+        return save(order, truck, a, OrderEventType.ACCEPTED, driverName + " sifarişi qəbul etdi (" + truck.getPlate() + ")");
     }
 
     /**
@@ -183,44 +175,31 @@ public class DispatchService {
             throw new ApiException(HttpStatus.CONFLICT, "Yalnız aktiv reys başqa sürücüyə ötürülə bilər");
         }
 
-        Truck next = trucks.findForUpdate(body.getTruckId())
-                .orElseThrow(() -> ResourceNotFoundException.of("Maşın", body.getTruckId()));
-        if (next.getStatus() != TruckStatus.FREE) {
-            throw new ApiException(HttpStatus.CONFLICT, "Seçilən maşın hazırda boş deyil");
-        }
-        if (!order.getCargoType().truckTypeNames().contains(next.getType().name())
-                || next.getCapacityTons() < order.getTons()) {
-            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "Seçilən maşın bu yükə uyğun deyil");
-        }
-
         Assignment current = assignments.findTopByOrderIdOrderByIdDesc(orderId).orElse(null);
-        if (current != null && current.getTruckId().equals(next.getId())) {
+        if (current != null && current.getTruckId().equals(body.getTruckId())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Yük artıq bu maşındadır");
         }
 
+        // Maşın kilidləri həmişə id sırası ilə: iki qarşılıqlı ötürmə (A→B və B→A) bir-birini gözləyib ilişməsin
+        Map<Long, Truck> locked = lockTrucksInIdOrder(body.getTruckId(), current == null ? null : current.getTruckId());
+        Truck next = locked.get(body.getTruckId());
+        if (next == null) throw ResourceNotFoundException.of("Maşın", body.getTruckId());
+        if (next.getStatus() != TruckStatus.FREE) {
+            throw new ApiException(HttpStatus.CONFLICT, "Seçilən maşın hazırda boş deyil");
+        }
+        eligibility.requireChosen(next, order, "Seçilən maşın bu yükə uyğun deyil");
+
         // Köhnə maşın: qəza/nasazlıq varsa xidmətdən çıxarılır, əks halda boşaldılır
-        if (current != null) {
-            trucks.findForUpdate(current.getTruckId()).ifPresent(old -> {
-                if (body.isOutOfService()) {
-                    old.setStatus(TruckStatus.MAINTENANCE);
-                } else if (old.getStatus() == TruckStatus.BUSY) {
-                    old.setStatus(TruckStatus.FREE);
-                }
-            });
+        Truck old = current == null ? null : locked.get(current.getTruckId());
+        if (old != null) {
+            if (body.isOutOfService()) {
+                old.setStatus(TruckStatus.MAINTENANCE);
+            } else if (old.getStatus() == TruckStatus.BUSY) {
+                old.setStatus(TruckStatus.FREE);
+            }
         }
 
-        next.setStatus(TruckStatus.BUSY);
-        order.setStatus(OrderStatus.TRUCK_ASSIGNED);
-
         RouteInfo route = trip(next, order, loadedLeg(order));
-
-        Assignment a = new Assignment();
-        a.setOrderId(order.getId());
-        a.setTruckId(next.getId());
-        a.setDistanceKm(route.km());
-        a.setEtaHours(route.hours());
-        a.setCost(scorer.cost(next, route));
-        a.setScore(scorer.score(order, next, route));
 
         StringBuilder reason = new StringBuilder("Yük başqa sürücüyə ötürüldü");
         if (body.getReason() != null && !body.getReason().isBlank()) {
@@ -229,15 +208,53 @@ public class DispatchService {
         if (body.isOutOfService()) {
             reason.append(" (köhnə maşın texniki xidmətə keçirildi)");
         }
-        a.setReason(reason.toString());
-        a.setAssignedBy(user == null ? "DRIVER" : user);
+        Assignment a = newAssignment(order, next, route, scorer.cost(next, route), scorer.score(order, next, route),
+                reason.toString(), user == null ? "DRIVER" : user);
         incidents.inheritOnTransfer(current, a, next, order);
-        assignments.save(a);
+        return save(order, next, a, OrderEventType.TRANSFERRED,
+                "Reys " + next.getPlate() + " maşınına ötürüldü" + (body.getReason() == null || body.getReason().isBlank() ? "" : ": " + body.getReason().trim()));
+    }
 
-        eventLog.log(orderId, OrderEventType.TRANSFERRED,
-                "Reys " + next.getPlate() + " maşınına ötürüldü" + (body.getReason() == null || body.getReason().isBlank() ? "" : ": " + body.getReason().trim()),
-                a.getAssignedBy());
-        events.publishEvent(new TruckAssignedEvent(order.getId(), next.getId(), next.getPlate(), route.hours()));
+    // ------------------------------------------------------------ ortaq hissələr
+
+    private Map<Long, Truck> lockTrucksInIdOrder(Long... ids) {
+        Map<Long, Truck> out = new HashMap<>();
+        java.util.Arrays.stream(ids).filter(java.util.Objects::nonNull).distinct().sorted()
+                .forEach(id -> trucks.findForUpdate(id).ifPresent(t -> out.put(id, t)));
+        return out;
+    }
+
+    private static void ensureOpen(Order order) {
+        if (order.getStatus() != OrderStatus.CREATED) {
+            throw new ApiException(HttpStatus.CONFLICT, "Sifarişə artıq maşın təyin olunub və ya sifariş bağlanıb");
+        }
+    }
+
+    /** Sətri kilidləyir və bazadan təzədən oxuyur (persistence context-dəki köhnə vəziyyətə etibar etmirik). */
+    private void lockFresh(Object entity) {
+        em.refresh(entity, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    /** Təyinat sətri: maşın BUSY, sifariş TRUCK_ASSIGNED olur. Hələ saxlanmır ({@link #save}). */
+    private Assignment newAssignment(Order order, Truck truck, RouteInfo route, double cost, double score, String reason, String by) {
+        truck.setStatus(TruckStatus.BUSY);
+        order.setStatus(OrderStatus.TRUCK_ASSIGNED);
+        Assignment a = new Assignment();
+        a.setOrderId(order.getId());
+        a.setTruckId(truck.getId());
+        a.setDistanceKm(route.km());
+        a.setEtaHours(route.hours());
+        a.setCost(cost);
+        a.setScore(score);
+        a.setReason(reason);
+        a.setAssignedBy(by);
+        return a;
+    }
+
+    private AssignmentDto save(Order order, Truck truck, Assignment a, OrderEventType type, String message) {
+        assignments.save(a);
+        eventLog.log(order.getId(), type, message, a.getAssignedBy());
+        events.publishEvent(new TruckAssignedEvent(order.getId(), truck.getId(), truck.getPlate(), a.getEtaHours()));
         return assignmentMapper.toDto(a);
     }
 

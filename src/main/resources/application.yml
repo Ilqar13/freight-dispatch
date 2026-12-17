@@ -1,10 +1,15 @@
 spring:
   application:
     name: freight-dispatch
+  config:
+    # Lokal işə salanda (IntelliJ) layihə qovluğundakı .env oxunur (DB_PASSWORD və s.). Fayl yoxdursa heç nə olmur;
+    # Docker image-də .env yoxdur, orada dəyərlər docker-compose env_file ilə gəlir. .env git-ə düşmür (.gitignore).
+    import: optional:file:.env[.properties]
   servlet:
-    multipart:                    # səs faylları (köməkçinin mikrofonu)
-      max-file-size: 6MB
-      max-request-size: 7MB
+    multipart:                    # səs, şəkil, imza; canlı dəstəkdə video (≤ 50 MB). Hər növün öz limiti: MediaKind
+      max-file-size: 51MB
+      max-request-size: 52MB
+      file-size-threshold: 1MB    # böyük fayl yaddaşda yox, müvəqqəti diskdə saxlanılır
   mail:                           # e-poçt bildirişləri (notifications.mail.enabled=true olanda)
     host: ${MAIL_HOST:}
     port: ${MAIL_PORT:587}
@@ -13,10 +18,18 @@ spring:
     properties:
       mail.smtp.auth: true
       mail.smtp.starttls.enable: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2s
+      repositories:
+        enabled: false               # Redis yalnız sayğac/keş üçündür, repository yoxdur
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/freight}
     username: ${DB_USER:postgres}
-    password: ${DB_PASSWORD:}
+    password: ${DB_PASSWORD:Ilqar2002@}
   jpa:
     open-in-view: false
     hibernate:
@@ -55,6 +68,11 @@ staff:                            # dispetçer tətbiqinin istifadəçiləri
     password: ${STAFF_ADMIN_PASSWORD:}
 
 app:
+  redis:
+    enabled: ${REDIS_ENABLED:false}   # true: limitlər, köməkçi layihələri və SSE bütün instanslar üçün ortaq (Redis)
+    prefix: ${REDIS_PREFIX:freight:}
+  customer-url: ${CUSTOMER_APP_URL:http://localhost:5174}
+  secret-key: ${APP_SECRET_KEY:}       # 2FA açarlarının şifrələnməsi (AES-GCM); prod-da mütləq təyin edin   # parol bərpası linki bu ünvana aparır
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:5174,http://localhost:5175}
 
@@ -74,14 +92,94 @@ assistant:                        # müştəri köməkçisi. Açar yalnız mühi
   api-key: ${ASSISTANT_API_KEY:${DEEPSEEK_API_KEY:${ANTHROPIC_API_KEY:}}}
   model: ${ASSISTANT_MODEL:}                  # boş = provayderin standart modeli
   api-url: ${ASSISTANT_API_URL:}
+  # Vaxt limitləri: model cavab vermirsə sorğu (və Tomcat axını) asılı qalmasın.
+  # read-timeout — bir çağırış; total-timeout — bütün alət dövrü (5 raunda qədər)
+  connect-timeout: ${ASSISTANT_CONNECT_TIMEOUT:5s}
+  read-timeout: ${ASSISTANT_READ_TIMEOUT:40s}
+  total-timeout: ${ASSISTANT_TOTAL_TIMEOUT:60s}
+  max-per-minute: ${ASSISTANT_MAX_PER_MINUTE:12}   # müştəri başına mesaj limiti (bir instans üçün, yaddaşda)
   # Müştəriyə deyilən ADR (təhlükəli yük) qaydası — şirkətin öz siyasətinə görə dəyişin
   adr-policy: ${ASSISTANT_ADR_POLICY:UN nömrəsi ilə qəbul olunur. Qəbul etmədiyimiz siniflər — 1 (partlayıcı), 6.2 (yoluxucu), 7 (radioaktiv)}
+  # Canlı danışıq (Gemini Live) — yazılı köməkçiyə əlavə rejim. Açar yalnız serverdə; tətbiq qısa ömürlü token alır.
+  # Pulsuz Gemini planında məlumat Google-un modellərini öyrətmək üçün istifadə oluna bilər: real müştəri üçün pullu plan.
+  live:
+    enabled: ${ASSISTANT_LIVE_ENABLED:false}
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_LIVE_MODEL:gemini-3.8-live}       # AI Studio-dakı Live modelinin adı
+    voice: ${GEMINI_LIVE_VOICE:}                       # boş = modelin standart səsi (məs. Kore, Puck, Charon)
+    api-url: ${GEMINI_API_URL:https://generativelanguage.googleapis.com}
+    api-version: ${GEMINI_LIVE_API_VERSION:v1alpha}    # qısa ömürlü tokenlər hazırda yalnız v1alpha-da
+    session-length: ${GEMINI_LIVE_SESSION_LENGTH:15m}
+    sessions-per-hour: ${GEMINI_LIVE_SESSIONS_PER_HOUR:10}   # müştəri başına
+
+# Təxmini qiymət (AZN). Yekun qiyməti dispetçer dəyişə bilər: PUT /api/order/{id}/price
+pricing:
+  auto-price: ${PRICING_AUTO_PRICE:true}   # müştəri sifarişində qiymət təxmindən avtomatik yazılsın
+  base-fee: 30              # hər reys: sabit
+  min-price: 50             # bir reysin minimumu
+  per-km:                   # yük növünə görə 1 km
+    DRY_GOODS: 1.1
+    FROZEN_FOOD: 1.5
+    LIQUID: 1.6
+    CONTAINER: 1.4
+    HEAVY_MACHINERY: 2.2
+    BULK_MATERIAL: 1.2
+  per-ton-km: 0.03
+  road-factor: 1.3          # düz xətt → yol
+  hazardous-pct: 25
+  fragile-pct: 10
+  urgent-pct: 20
+  loading-help: 25          # yükləmə/boşaltma köməkçisi (hər tərəf)
+  insurance-pct: 0.5        # elan olunmuş dəyərin faizi
+  range-pct: 10             # müştəriyə deyilən aralıq ±%
+  discount:
+    first-order: 5
+    negotiation: 3          # müştəri israr etsə əsas endirimin üstünə ən çox
+    max: 15
+    big-order-from: 1500
+
+# Kartla onlayn ödəniş: none | epoint | dev (dev = saxta səhifə, yalnız lokal; prod-da işləmir)
+payments:
+  provider: ${PAYMENTS_PROVIDER:none}
+  public-url: ${PAYMENTS_PUBLIC_URL:}               # boş: nisbi /api/... (frontend proksisi)
+  success-url: ${PAYMENTS_SUCCESS_URL:/?payment=success}
+  error-url: ${PAYMENTS_ERROR_URL:/?payment=failed}
+  epoint:
+    public-key: ${EPOINT_PUBLIC_KEY:}
+    private-key: ${EPOINT_PRIVATE_KEY:}               # yalnız mühit dəyişəni; fayla yazmayın
+    url: ${EPOINT_URL:https://epoint.az}
+
+geo:
+  map-links:
+    network: ${GEO_MAP_LINKS_NETWORK:true}   # qısa Google Maps linklərini (maps.app.goo.gl) açmaq: yalnız Google domenləri
+  nominatim:                      # ünvan axtarışı (OpenStreetMap): pulsuz, saniyədə 1 sorğu, nəticələr keşlənir
+    enabled: ${GEO_NOMINATIM_ENABLED:true}
+    url: ${GEO_NOMINATIM_URL:https://nominatim.openstreetmap.org}   # çox istifadədə öz serveriniz
+    contact: ${GEO_CONTACT_EMAIL:}                                  # OSM qaydası: User-Agent-də əlaqə e-poçtu
+
+gps:
+  max-speed-kmh: ${GPS_MAX_SPEED_KMH:200}   # sürücü GPS-i: bundan sürətli "sıçrayış" (1 km-dən uzaq) rədd olunur, jurnala yazılır
+
+audit:
+  keep-days: ${AUDIT_KEEP_DAYS:365}         # audit jurnalı bu qədər gün saxlanır
 
 rate-limit:                       # IP üzrə sorğu limiti (giriş, qeydiyyat). Yaddaşdadır: bir instans üçün
   enabled: true
   login-per-minute: 10            # /api/*/login — bir IP-dən dəqiqədə
   register-per-hour: 5            # /api/customer/register — bir IP-dən saatda
   trusted-proxies: ${TRUSTED_PROXIES:}   # X-Forwarded-For-a yalnız bu IP-lərdən gələndə inanılır (vergüllə), məs. nginx
+
+media:                            # yüklənmiş fayllar (çat şəkilləri/videoları, səslər, təhvil şəkilləri, imzalar)
+  dir: ${MEDIA_DIR:uploads/media}   # Docker-də volume olmalıdır, yoxsa konteyner yenilənəndə fayllar itir
+
+support:                          # canlı dəstək (operatorla yazışma)
+  online-window: 90s                # bu müddətdə siqnal göndərməyən operator oflayn sayılır
+  reply-timeout: ${SUPPORT_REPLY_TIMEOUT:3m}   # operator bu müddətdə yazmasa fasiləyə keçir, müraciət növbəyə qayıdır
+  idle-close: ${SUPPORT_IDLE_CLOSE:10m}        # operator son yazıb, müştəri bu qədər susursa söhbət bağlanır
+  tick-seconds: 15
+
+proof:
+  required: ${PROOF_REQUIRED:false} # true: sürücü şəkilsiz yola çıxa, şəkil+imzasız "çatdırdım" deyə bilməz
 
 notifications:
   mail:
@@ -113,13 +211,24 @@ springdoc:                        # Swagger yalnız açıq istənəndə (dev pro
     enabled: ${SWAGGER_ENABLED:false}
 
 management:
+  metrics:
+    tags:
+      application: freight-dispatch
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true   # p95/p99 gecikmə (Grafana)
   endpoints:
     web:
       exposure:
-        include: health,info      # metrics yalnız dev-də; prod-da Prometheus ayrıca, şəbəkədən bağlı portda
+        include: health,info,prometheus   # /actuator/prometheus: METRICS_TOKEN verilibsə Bearer tələb olunur
   endpoint:
     health:
       show-details: never
   health:
+    redis:
+      enabled: ${REDIS_ENABLED:false}   # Redis söndürülübsə health "DOWN" göstərməsin
     mail:
       enabled: ${MAIL_ENABLED:false}   # SMTP qoşulmayıbsa health "DOWN" göstərməsin
+
+metrics:
+  token: ${METRICS_TOKEN:}          # Prometheus üçün; boşdursa prod-da /actuator/prometheus bağlıdır (dev-də açıq)

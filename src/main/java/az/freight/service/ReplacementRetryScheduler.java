@@ -1,5 +1,6 @@
 package az.freight.service;
 
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import az.freight.enums.IncidentStatus;
 import az.freight.repository.IncidentRepository;
 import java.util.concurrent.TimeUnit;
@@ -19,6 +20,7 @@ public class ReplacementRetryScheduler {
     private final IncidentRepository incidents;
     private final IncidentService service;
 
+    @SchedulerLock(name = "incident-replacement-retry", lockAtMostFor = "PT5M", lockAtLeastFor = "PT5S")
     @Scheduled(fixedDelayString = "${dispatch.replacement-retry-seconds:30}", timeUnit = TimeUnit.SECONDS,
             initialDelayString = "${dispatch.replacement-retry-seconds:30}")
     public void retryAwaiting() {

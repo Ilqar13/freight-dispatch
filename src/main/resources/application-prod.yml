@@ -22,7 +22,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,prometheus   # prometheus yalnız METRICS_TOKEN ilə (MetricsAccessFilter); token yoxdursa 404
   endpoint:
     health:
       show-details: never
