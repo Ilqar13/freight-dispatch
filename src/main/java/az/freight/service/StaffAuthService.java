@@ -1,5 +1,6 @@
 package az.freight.service;
 
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import az.freight.dto.ChangePasswordDto;
 import az.freight.dto.StaffDto;
 import az.freight.dto.StaffLoginRequest;
@@ -30,70 +31,60 @@ import org.springframework.transaction.annotation.Transactional;
 public class StaffAuthService {
 
     private static final Logger log = LoggerFactory.getLogger(StaffAuthService.class);
-    private static final int MAX_FAILED = 5;
-    private static final long LOCK_MINUTES = 5;
     private static final String BAD_CREDENTIALS = "E-poçt və ya parol yanlışdır";
+    /** Frontend bu cavabda (HTTP 428) kod sahəsini göstərir. */
+    public static final String TWO_FACTOR_REQUIRED = "Autentifikator tətbiqindəki 6 rəqəmli kodu daxil edin";
 
     private final StaffUserRepository users;
     private final StaffSessionRepository sessions;
     private final PasswordEncoder encoder;
+    private final LoginSupport login;
+    private final StaffTwoFactorService twoFactor;
     private final long sessionHours;
-    private final String dummyHash;
 
     public StaffAuthService(StaffUserRepository users, StaffSessionRepository sessions, PasswordEncoder encoder,
-                            @Value("${staff.session-hours:12}") long sessionHours) {
+                            LoginSupport login, StaffTwoFactorService twoFactor, @Value("${staff.session-hours:12}") long sessionHours) {
         this.users = users;
         this.sessions = sessions;
         this.encoder = encoder;
+        this.login = login;
+        this.twoFactor = twoFactor;
         this.sessionHours = sessionHours;
-        this.dummyHash = encoder.encode("dummy-password-for-timing");
     }
 
     @Transactional(noRollbackFor = ApiException.class)
     public StaffLoginResponse login(StaffLoginRequest req) {
-        StaffUser u = users.findByEmail(EmailUtil.normalize(req.getEmail())).orElse(null);
-        if (u == null || !u.isActive()) {
-            encoder.matches(req.getPassword(), dummyHash);
-            throw new ApiException(HttpStatus.UNAUTHORIZED, BAD_CREDENTIALS);
-        }
-        if (u.getLockedUntil() != null && Instant.now().isBefore(u.getLockedUntil())) {
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
-                    "Çox sayda uğursuz cəhd oldu. Bir neçə dəqiqədən sonra yenidən cəhd edin");
-        }
-        if (!encoder.matches(req.getPassword(), u.getPasswordHash())) {
-            int failed = u.getFailedAttempts() + 1;
-            if (failed >= MAX_FAILED) {
-                u.setLockedUntil(Instant.now().plus(Duration.ofMinutes(LOCK_MINUTES)));
-                failed = 0;
-                log.warn("İşçi hesabı müvəqqəti bloklandı: {}", u.getEmail());
+        StaffUser found = users.findByEmail(EmailUtil.normalize(req.getEmail())).orElse(null);
+        StaffUser active = found != null && found.isActive() ? found : null;
+        String email = active == null ? null : active.getEmail();
+        Runnable onLocked = () -> log.warn("İşçi hesabı müvəqqəti bloklandı: {}", email);
+        StaffUser u = login.verify(active, req.getPassword(), active == null ? null : active.getPasswordHash(),
+                BAD_CREDENTIALS, counter(), onLocked);
+        if (u.isTotpEnabled()) {
+            // Parol düzdür, amma 2FA kodu da lazımdır. Kod yoxdursa 428: tətbiq kod sahəsini göstərir (sayğac artmır)
+            if (req.getCode() == null || req.getCode().isBlank()) {
+                throw new ApiException(HttpStatus.PRECONDITION_REQUIRED, TWO_FACTOR_REQUIRED);
             }
-            u.setFailedAttempts(failed);
-            users.save(u);
-            throw new ApiException(HttpStatus.UNAUTHORIZED, BAD_CREDENTIALS);
+            long step = twoFactor.verify(u, req.getCode());
+            if (step < 0) login.fail(u, "Təsdiq kodu yanlışdır və ya vaxtı keçib", counter(), onLocked);
+            u.setTotpLastStep(step);
         }
-        u.setFailedAttempts(0);
-        u.setLockedUntil(null);
-        users.save(u);
+        login.succeeded(u, counter());
 
-        String token = TokenUtil.newToken();
+        LoginSupport.Issued t = login.issue(sessionHours);
         StaffSession s = new StaffSession();
-        s.setTokenHash(TokenUtil.sha256(token));
+        s.setTokenHash(t.hash());
         s.setStaffId(u.getId());
-        s.setExpiresAt(Instant.now().plus(Duration.ofHours(sessionHours)));
+        s.setExpiresAt(t.expiresAt());
         sessions.save(s);
-        return new StaffLoginResponse(token, s.getExpiresAt(), toDto(u));
+        return new StaffLoginResponse(t.token(), s.getExpiresAt(), toDto(u));
     }
 
     /** Tokeni yoxlayır; etibarsızdırsa 401. */
     @Transactional(readOnly = true)
     public StaffUser authenticate(String token) {
-        if (token == null || token.isBlank()) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Giriş tələb olunur");
-        }
-        StaffSession s = sessions.findById(TokenUtil.sha256(token.trim())).orElse(null);
-        if (s == null || Instant.now().isAfter(s.getExpiresAt())) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Sessiya bitib, yenidən daxil olun");
-        }
+        StaffSession s = login.requireAlive(sessions.findById(login.hashOf(token)).orElse(null),
+                StaffSession::getExpiresAt);
         StaffUser u = users.findById(s.getStaffId()).orElse(null);
         if (u == null || !u.isActive()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Hesab aktiv deyil");
@@ -103,9 +94,8 @@ public class StaffAuthService {
 
     @Transactional
     public void logout(String token) {
-        if (token != null && !token.isBlank()) {
-            sessions.deleteById(TokenUtil.sha256(token.trim()));
-        }
+        String hash = LoginSupport.hashOrNull(token);
+        if (hash != null) sessions.deleteById(hash);
     }
 
     /** Öz parolunu dəyişmək; digər sessiyalar bağlanır. */
@@ -131,18 +121,26 @@ public class StaffAuthService {
     public static StaffDto toDto(StaffUser u) {
         StaffDto d = new StaffDto();
         d.setId(u.getId());
+        d.setVersion(u.getVersion());
         d.setFullName(u.getFullName());
         d.setEmail(u.getEmail());
         d.setRole(u.getRole());
         d.setActive(u.isActive());
         d.setCreatedAt(u.getCreatedAt());
+        d.setTwoFactorEnabled(u.isTotpEnabled());
         return d;
     }
 
+    @SchedulerLock(name = "staff-sessions-purge", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     @Scheduled(cron = "0 45 * * * *")
     @Transactional
     public void purgeExpiredSessions() {
         int n = sessions.deleteExpired(Instant.now());
         if (n > 0) log.debug("{} köhnə işçi sessiyası silindi", n);
+    }
+
+    /** Uğursuz giriş sayğacı bazada atomik yenilənir (LoginCounter). */
+    private LoginCounter counter() {
+        return new LoginCounter(users::incrementFailedAttempts, users::lockIfReached, users::resetFailedAttempts);
     }
 }

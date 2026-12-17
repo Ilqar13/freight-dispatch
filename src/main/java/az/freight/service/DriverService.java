@@ -87,17 +87,14 @@ public class DriverService {
     @Transactional
     public DriverDto update(Long id, DriverUpdateDto dto) {
         Driver d = find(id);
+        Versions.check(dto.getVersion(), d.getVersion());
         validateProfile(dto);
         ensureEmailFree(dto.getEmail(), id);
         String fin = dto.getNationalId().trim().toUpperCase();
         String lic = dto.getLicenseNumber().trim().toUpperCase();
-        drivers.findAll().stream()
-                .filter(o -> !o.getId().equals(id))
-                .filter(o -> fin.equals(o.getNationalId()) || lic.equals(o.getLicenseNumber()))
-                .findAny()
-                .ifPresent(o -> {
-                    throw new ApiException(HttpStatus.CONFLICT, "FİN və ya vəsiqə nömrəsi başqa sürücüyə aiddir");
-                });
+        if (drivers.existsByNationalIdAndIdNot(fin, id) || drivers.existsByLicenseNumberAndIdNot(lic, id)) {
+            throw new ApiException(HttpStatus.CONFLICT, "FİN və ya vəsiqə nömrəsi başqa sürücüyə aiddir");
+        }
         Truck truck = dto.isActive() ? bindableTruck(dto.getTruckId(), id) : loadTruck(dto.getTruckId());
         applyProfile(d, dto);
         d.setTruckId(truck == null ? null : truck.getId());
@@ -105,7 +102,7 @@ public class DriverService {
         if (!dto.isActive()) {
             sessions.deleteByDriver(id);
         }
-        return mapper.toDto(drivers.save(d), truck, false);
+        return mapper.toDto(drivers.saveAndFlush(d), truck, false);
     }
 
     /** E-poçt giriş identifikatorudur: başqa sürücüdə olmamalıdır. */

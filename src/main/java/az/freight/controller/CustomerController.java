@@ -1,5 +1,6 @@
 package az.freight.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import az.freight.dto.*;
 import az.freight.enums.CustomerStatus;
 import az.freight.service.CustomerService;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 
 /** Dispetçer tərəfi: müştəri reyestri. */
 @RestController
+@PreAuthorize("hasRole('DISPATCHER')")
 @RequestMapping("/api/customers")
 @RequiredArgsConstructor
 public class CustomerController {

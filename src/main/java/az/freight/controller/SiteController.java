@@ -1,6 +1,7 @@
 package az.freight.controller;
 
-import az.freight.config.StaffAuthInterceptor;
+import org.springframework.security.access.prepost.PreAuthorize;
+import az.freight.security.AuthAttributes;
 import az.freight.dto.ApiResponse;
 import az.freight.dto.SiteContentDto;
 import az.freight.service.SiteContentService;
@@ -22,8 +23,9 @@ public class SiteController {
         return ResponseEntity.ok(ApiResponse.ok(service.get()));
     }
 
+    @PreAuthorize("hasRole('EDITOR')")
     @PutMapping
-    public ResponseEntity<ApiResponse<SiteContentDto>> save(@RequestAttribute(StaffAuthInterceptor.ACTOR) String actor,
+    public ResponseEntity<ApiResponse<SiteContentDto>> save(@RequestAttribute(AuthAttributes.ACTOR) String actor,
                                                             @Valid @RequestBody SiteContentDto dto) {
         return ResponseEntity.ok(ApiResponse.ok("Yadda saxlanıldı", service.save(dto, actor)));
     }

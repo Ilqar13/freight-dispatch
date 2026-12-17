@@ -29,3 +29,20 @@ logging:
   level:
     root: WARN
     az.freight: INFO
+
+# Testlər internetə çıxmır: ünvan axtarışı yalnız məhəllə siyahısı ilə
+geo:
+  map-links:
+    network: false
+  nominatim:
+    enabled: false
+
+# Kartla ödəniş: saxta provayder (testlər üçün)
+payments:
+  provider: dev
+
+# Yüklənən fayllar müvəqqəti qovluğa; canlı dəstək yoxlamasını testlər özləri çağırır
+media:
+  dir: target/test-media
+support:
+  tick-seconds: 3600

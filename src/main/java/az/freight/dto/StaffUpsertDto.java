@@ -28,4 +28,7 @@ public class StaffUpsertDto {
     @Pattern(regexp = "^$|^(?=.*[A-Za-z])(?=.*\\d).{8,64}$",
             message = "Parol ən azı 8 simvol olmalı, hərf və rəqəm ehtiva etməlidir")
     private String password;
+
+    /** Optimistic locking: redaktədə geri göndərin; başqası dəyişibsə 409. */
+    private Long version;
 }

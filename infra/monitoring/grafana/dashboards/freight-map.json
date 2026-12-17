@@ -1,0 +1,676 @@
+{
+  "uid": "freight-map",
+  "title": "Freight Dispatch — Xəritə",
+  "tags": [
+    "freight",
+    "map"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "refresh": "30s",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "graphTooltip": 1,
+  "panels": [
+    {
+      "type": "geomap",
+      "title": "Maşınlar (canlı)",
+      "id": 1,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "freight-db"
+      },
+      "description": "Yaşıl: boş · narıncı: məşğul · boz: texniki xidmət. Nöqtəyə klikləyin: nömrə, tip, GPS-in yaşı.",
+      "gridPos": {
+        "h": 16,
+        "w": 16,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "freight-db"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT plate AS \"Nömrə\",\n       CASE status WHEN 'FREE' THEN 'Boş' WHEN 'BUSY' THEN 'Məşğul' ELSE 'Texniki xidmət' END AS \"Status\",\n       CASE status WHEN 'FREE' THEN 1 WHEN 'BUSY' THEN 2 ELSE 3 END AS status_code,\n       type AS \"Tip\", capacity_tons AS \"Ton\",\n       round((extract(epoch FROM (now() AT TIME ZONE 'Asia/Baku') - position_updated_at) / 60)::numeric) AS \"GPS (dəq əvvəl)\",\n       lat AS latitude, lon AS longitude\nFROM analytics.trucks\nWHERE lat IS NOT NULL AND lon IS NOT NULL\n  AND status IN (${status:singlequote})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 2
+              },
+              {
+                "color": "#94a3b8",
+                "value": 3
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "status_code"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "tooltip": true,
+                  "viz": false,
+                  "legend": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "view": {
+          "id": "coords",
+          "lat": 40.41,
+          "lon": 49.87,
+          "zoom": 10,
+          "allLayers": true
+        },
+        "controls": {
+          "showZoom": true,
+          "mouseWheelZoom": true,
+          "showAttribution": true,
+          "showScale": true
+        },
+        "basemap": {
+          "type": "osm-standard",
+          "name": "OpenStreetMap",
+          "config": {}
+        },
+        "layers": [
+          {
+            "type": "markers",
+            "name": "Maşınlar",
+            "tooltip": true,
+            "location": {
+              "mode": "coords",
+              "latitude": "latitude",
+              "longitude": "longitude"
+            },
+            "config": {
+              "showLegend": false,
+              "style": {
+                "size": {
+                  "fixed": 7,
+                  "min": 4,
+                  "max": 12
+                },
+                "color": {
+                  "field": "status_code",
+                  "fixed": "green"
+                },
+                "opacity": 0.9,
+                "symbol": {
+                  "mode": "fixed",
+                  "fixed": "img/icons/marker/circle.svg"
+                },
+                "text": {
+                  "mode": "fixed",
+                  "fixed": ""
+                },
+                "textConfig": {
+                  "fontSize": 10,
+                  "offsetY": -12,
+                  "textAlign": "center",
+                  "textBaseline": "middle"
+                }
+              }
+            }
+          }
+        ],
+        "tooltip": {
+          "mode": "details"
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Boş",
+      "id": 2,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "freight-db"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "freight-db"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS v FROM analytics.trucks WHERE status = 'FREE'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Məşğul",
+      "id": 3,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "freight-db"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "freight-db"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS v FROM analytics.trucks WHERE status = 'BUSY'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "orange",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "table",
+      "title": "GPS-i köhnə olan maşınlar (15 dəq+)",
+      "id": 4,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "freight-db"
+      },
+      "gridPos": {
+        "h": 12,
+        "w": 8,
+        "x": 16,
+        "y": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "freight-db"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT plate AS \"Nömrə\",\n       CASE status WHEN 'FREE' THEN 'Boş' ELSE 'Məşğul' END AS \"Status\",\n       round((extract(epoch FROM (now() AT TIME ZONE 'Asia/Baku') - position_updated_at) / 60)::numeric) AS \"Dəqiqə əvvəl\"\nFROM analytics.trucks\nWHERE status <> 'MAINTENANCE'\n  AND (position_updated_at IS NULL OR position_updated_at < (now() AT TIME ZONE 'Asia/Baku') - interval '15 minutes')\nORDER BY position_updated_at NULLS FIRST\nLIMIT 50"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Dəqiqə əvvəl"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "orange",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 60
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "geomap",
+      "title": "Yükləmə nöqtələri (sıxlıq)",
+      "id": 5,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "freight-db"
+      },
+      "description": "Seçilmiş vaxt aralığında yaradılan sifarişlərin götürülmə yerləri",
+      "gridPos": {
+        "h": 14,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "freight-db"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT pickup_lat AS latitude, pickup_lon AS longitude\nFROM analytics.orders\nWHERE pickup_lat IS NOT NULL AND pickup_lon IS NOT NULL\n  AND $__timeFilter((created_at AT TIME ZONE 'Asia/Baku'))\nLIMIT 20000"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "view": {
+          "id": "coords",
+          "lat": 40.41,
+          "lon": 49.87,
+          "zoom": 10,
+          "allLayers": true
+        },
+        "controls": {
+          "showZoom": true,
+          "mouseWheelZoom": true,
+          "showAttribution": true
+        },
+        "basemap": {
+          "type": "osm-standard",
+          "name": "OpenStreetMap",
+          "config": {}
+        },
+        "layers": [
+          {
+            "type": "heatmap",
+            "name": "Sıxlıq",
+            "tooltip": false,
+            "location": {
+              "mode": "coords",
+              "latitude": "latitude",
+              "longitude": "longitude"
+            },
+            "config": {
+              "blur": 18,
+              "radius": 8,
+              "weight": {
+                "fixed": 1,
+                "min": 0,
+                "max": 1
+              }
+            }
+          }
+        ],
+        "tooltip": {
+          "mode": "none"
+        }
+      }
+    },
+    {
+      "type": "geomap",
+      "title": "Çatdırılma nöqtələri (sıxlıq)",
+      "id": 6,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "freight-db"
+      },
+      "description": "Seçilmiş vaxt aralığında yaradılan sifarişlərin çatdırılma yerləri",
+      "gridPos": {
+        "h": 14,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "freight-db"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT dest_lat AS latitude, dest_lon AS longitude\nFROM analytics.orders\nWHERE dest_lat IS NOT NULL AND dest_lon IS NOT NULL\n  AND $__timeFilter((created_at AT TIME ZONE 'Asia/Baku'))\nLIMIT 20000"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "view": {
+          "id": "coords",
+          "lat": 40.41,
+          "lon": 49.87,
+          "zoom": 10,
+          "allLayers": true
+        },
+        "controls": {
+          "showZoom": true,
+          "mouseWheelZoom": true,
+          "showAttribution": true
+        },
+        "basemap": {
+          "type": "osm-standard",
+          "name": "OpenStreetMap",
+          "config": {}
+        },
+        "layers": [
+          {
+            "type": "heatmap",
+            "name": "Sıxlıq",
+            "tooltip": false,
+            "location": {
+              "mode": "coords",
+              "latitude": "latitude",
+              "longitude": "longitude"
+            },
+            "config": {
+              "blur": 18,
+              "radius": 8,
+              "weight": {
+                "fixed": 1,
+                "min": 0,
+                "max": 1
+              }
+            }
+          }
+        ],
+        "tooltip": {
+          "mode": "none"
+        }
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Bakı: ən çox yük götürülən məhəllələr",
+      "id": 7,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "freight-db"
+      },
+      "gridPos": {
+        "h": 12,
+        "w": 12,
+        "x": 0,
+        "y": 30
+      },
+      "description": "Ünvanın ikinci hissəsi (\"Bakı, Əhmədli, ...\"). Xəritədən/siyahıdan seçilən ünvanlarda məhəllədir, əl ilə yazılanlarda küçə ola bilər.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "freight-db"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(pickup_area, '(göstərilməyib)') AS \"Məhəllə\", count(*) AS \"Sifariş\"\nFROM analytics.orders\nWHERE pickup_city = 'Bakı' AND $__timeFilter((created_at AT TIME ZONE 'Asia/Baku'))\nGROUP BY 1 ORDER BY 2 DESC LIMIT 15"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "continuous-BlYlRd"
+          },
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "left",
+        "sizing": "auto",
+        "reduceOptions": {
+          "calcs": [],
+          "fields": "",
+          "values": true
+        }
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Bakı: ən çox yük gedən məhəllələr",
+      "id": 8,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "freight-db"
+      },
+      "gridPos": {
+        "h": 12,
+        "w": 12,
+        "x": 12,
+        "y": 30
+      },
+      "description": "Ünvanın ikinci hissəsi (\"Bakı, Əhmədli, ...\"). Xəritədən/siyahıdan seçilən ünvanlarda məhəllədir, əl ilə yazılanlarda küçə ola bilər.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "freight-db"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(dest_area, '(göstərilməyib)') AS \"Məhəllə\", count(*) AS \"Sifariş\"\nFROM analytics.orders\nWHERE dest_city = 'Bakı' AND $__timeFilter((created_at AT TIME ZONE 'Asia/Baku'))\nGROUP BY 1 ORDER BY 2 DESC LIMIT 15"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "continuous-BlYlRd"
+          },
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "left",
+        "sizing": "auto",
+        "reduceOptions": {
+          "calcs": [],
+          "fields": "",
+          "values": true
+        }
+      }
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "status",
+        "label": "Status",
+        "multi": true,
+        "includeAll": true,
+        "query": "FREE,BUSY,MAINTENANCE",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "All",
+            "value": "$__all"
+          },
+          {
+            "selected": false,
+            "text": "FREE",
+            "value": "FREE"
+          },
+          {
+            "selected": false,
+            "text": "BUSY",
+            "value": "BUSY"
+          },
+          {
+            "selected": false,
+            "text": "MAINTENANCE",
+            "value": "MAINTENANCE"
+          }
+        ]
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "Xəritə",
+      "type": "link",
+      "url": "/d/freight-map",
+      "icon": "dashboard"
+    },
+    {
+      "title": "İcmal",
+      "type": "link",
+      "url": "/d/freight-overview",
+      "icon": "dashboard"
+    }
+  ]
+}

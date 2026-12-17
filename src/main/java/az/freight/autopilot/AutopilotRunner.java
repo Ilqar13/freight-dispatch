@@ -1,5 +1,6 @@
 package az.freight.autopilot;
 
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import az.freight.enums.OrderEventType;
 import az.freight.event.OrderEventLoggedEvent;
 import java.time.Instant;
@@ -35,10 +36,25 @@ public class AutopilotRunner {
         this.store = store;
     }
 
+    @SchedulerLock(name = "autopilot-tick", lockAtMostFor = "PT10M", lockAtLeastFor = "PT5S")
     @Scheduled(fixedDelayString = "${autopilot.tick-seconds:60}", initialDelayString = "${autopilot.tick-seconds:60}",
             timeUnit = TimeUnit.SECONDS)
     public void tick() {
         runAll();
+    }
+
+    /**
+     * Dispetçer/sürücü sifarişi hovuza qaytardı: "əl ilə idarə" qərarı qaytarma ilə EYNİ tranzaksiyada yazılır.
+     * Əvvəl commit-dən sonra yazılırdı və arada paralel keçid sifarişi dərhal yenidən təyin edə bilirdi.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void beforeRelease(OrderEventLoggedEvent e) {
+        if (e.type() != OrderEventType.RELEASED || AutopilotService.ACTOR.equals(e.actor())) return;
+        try {
+            service.onReleased(e.orderId());
+        } catch (RuntimeException ex) {
+            log.warn("Avtopilot: qaytarılan sifariş #{} yoxlanmadı: {}", e.orderId(), ex.getMessage());
+        }
     }
 
     /** Sifariş hadisələri (commit-dən sonra, ayrıca axında). */
@@ -50,9 +66,9 @@ public class AutopilotRunner {
             switch (e.type()) {
                 case CREATED -> runOne(e.orderId());
                 case RELEASED -> {
-                    // Avtopilotun özü geri aldısa (cavab vermədi) — növbəti maşın; başqası qaytarıbsa — səbəbə bax
-                    boolean go = AutopilotService.ACTOR.equals(e.actor())
-                            || Boolean.TRUE.equals(withLock(() -> service.onReleased(e.orderId())));
+                    // Avtopilotun özü geri aldısa (cavab vermədi) — növbəti maşın; başqası qaytarıbsa, qərar artıq
+                    // eyni tranzaksiyada verilib (beforeRelease): "əl ilə idarə" deyilsə davam
+                    boolean go = AutopilotService.ACTOR.equals(e.actor()) || !store.isManualOnly(e.orderId());
                     if (go) runOne(e.orderId());
                 }
                 // Maşın boşaldı: gözləyən sifarişlərə yenidən bax

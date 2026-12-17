@@ -57,6 +57,7 @@ public class StaffService {
     @Transactional
     public StaffDto update(StaffUser actor, Long id, StaffUpsertDto dto) {
         StaffUser u = find(id);
+        Versions.check(dto.getVersion(), u.getVersion());
         requireCanManage(actor, u.getRole());
         requireCanManage(actor, dto.getRole());
         boolean self = u.getId().equals(actor.getId());
@@ -82,7 +83,7 @@ public class StaffService {
         if (!dto.isActive()) {
             sessions.deleteByStaff(id);
         }
-        return StaffAuthService.toDto(users.save(u));
+        return StaffAuthService.toDto(users.saveAndFlush(u));
     }
 
     @Transactional

@@ -15,4 +15,8 @@ public class StaffLoginRequest {
     @NotBlank(message = "Parol tələb olunur")
     @Size(max = 100)
     private String password;
+
+    /** İki mərhələli giriş açıqdırsa: autentifikator tətbiqindəki 6 rəqəmli kod. */
+    @Size(max = 10)
+    private String code;
 }

@@ -12,6 +12,7 @@ public class CustomerMapper {
         if (e == null) return null;
         CustomerDto d = new CustomerDto();
         d.setId(e.getId());
+        d.setVersion(e.getVersion());
         d.setCustomerType(e.getCustomerType());
         d.setName(e.getName());
         d.setTaxId(e.getTaxId());

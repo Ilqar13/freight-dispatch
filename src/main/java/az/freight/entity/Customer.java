@@ -5,15 +5,17 @@ import az.freight.enums.CustomerType;
 import jakarta.persistence.*;
 import java.time.Instant;
 import lombok.Getter;
+import org.hibernate.annotations.DynamicUpdate;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /** Müştəri (hüquqi və ya fiziki şəxs). Telefon + parol ilə daxil olur. */
 @Entity
+@DynamicUpdate
 @EntityListeners(az.freight.live.LiveEntityListener.class)
 @Table(name = "customer")
 @Getter @Setter @NoArgsConstructor
-public class Customer {
+public class Customer implements LoginLockable {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
@@ -68,4 +70,11 @@ public class Customer {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
+
+    /**
+     * Eyni anda redaktə: ikinci yazan 409 alır (optimistic locking). Giriş sayğacları bazada ayrıca sorğu ilə
+     * yenilənir və versiyanı artırmır — sürücünün girişi admin formasını "köhnə" etmir.
+     */
+    @Version
+    private long version;
 }

@@ -1,8 +1,6 @@
 package az.freight.notification.push;
 
-import az.freight.config.CustomerAuthInterceptor;
-import az.freight.config.DriverAuthInterceptor;
-import az.freight.config.StaffAuthInterceptor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import az.freight.dto.ApiResponse;
 import az.freight.entity.Customer;
 import az.freight.entity.Driver;
@@ -42,12 +40,12 @@ public class PushController {
 
     // ------------------------------------------------------------ dispetçer
     @GetMapping("/api/staff/push/config")
-    public ResponseEntity<ApiResponse<PushConfigDto>> staffConfig(@RequestAttribute(StaffAuthInterceptor.ATTR) StaffUser me) {
+    public ResponseEntity<ApiResponse<PushConfigDto>> staffConfig(@AuthenticationPrincipal StaffUser me) {
         return ResponseEntity.ok(ApiResponse.ok(push.config(RecipientType.STAFF, me.getId())));
     }
 
     @PostMapping("/api/staff/push/token")
-    public ResponseEntity<ApiResponse<Void>> staffToken(@RequestAttribute(StaffAuthInterceptor.ATTR) StaffUser me,
+    public ResponseEntity<ApiResponse<Void>> staffToken(@AuthenticationPrincipal StaffUser me,
                                                         @Valid @RequestBody TokenRequest req,
                                                         @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String ua) {
         push.register(RecipientType.STAFF, me.getId(), req.token(), req.platform(), req.deviceId(), ua);
@@ -55,7 +53,7 @@ public class PushController {
     }
 
     @PostMapping("/api/staff/push/unregister")
-    public ResponseEntity<ApiResponse<Void>> staffUnregister(@RequestAttribute(StaffAuthInterceptor.ATTR) StaffUser me,
+    public ResponseEntity<ApiResponse<Void>> staffUnregister(@AuthenticationPrincipal StaffUser me,
                                                              @Valid @RequestBody TokenOnly req) {
         push.unregister(RecipientType.STAFF, me.getId(), req.token());
         return ResponseEntity.ok(ApiResponse.ok(null));
@@ -63,12 +61,12 @@ public class PushController {
 
     // ------------------------------------------------------------ müştəri
     @GetMapping("/api/customer/push/config")
-    public ResponseEntity<ApiResponse<PushConfigDto>> customerConfig(@RequestAttribute(CustomerAuthInterceptor.ATTR) Customer c) {
+    public ResponseEntity<ApiResponse<PushConfigDto>> customerConfig(@AuthenticationPrincipal Customer c) {
         return ResponseEntity.ok(ApiResponse.ok(push.config(RecipientType.CUSTOMER, c.getId())));
     }
 
     @PostMapping("/api/customer/push/token")
-    public ResponseEntity<ApiResponse<Void>> customerToken(@RequestAttribute(CustomerAuthInterceptor.ATTR) Customer c,
+    public ResponseEntity<ApiResponse<Void>> customerToken(@AuthenticationPrincipal Customer c,
                                                            @Valid @RequestBody TokenRequest req,
                                                            @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String ua) {
         push.register(RecipientType.CUSTOMER, c.getId(), req.token(), req.platform(), req.deviceId(), ua);
@@ -76,7 +74,7 @@ public class PushController {
     }
 
     @PostMapping("/api/customer/push/unregister")
-    public ResponseEntity<ApiResponse<Void>> customerUnregister(@RequestAttribute(CustomerAuthInterceptor.ATTR) Customer c,
+    public ResponseEntity<ApiResponse<Void>> customerUnregister(@AuthenticationPrincipal Customer c,
                                                                 @Valid @RequestBody TokenOnly req) {
         push.unregister(RecipientType.CUSTOMER, c.getId(), req.token());
         return ResponseEntity.ok(ApiResponse.ok(null));
@@ -84,12 +82,12 @@ public class PushController {
 
     // ------------------------------------------------------------ sürücü
     @GetMapping("/api/driver/push/config")
-    public ResponseEntity<ApiResponse<PushConfigDto>> driverConfig(@RequestAttribute(DriverAuthInterceptor.ATTR) Driver d) {
+    public ResponseEntity<ApiResponse<PushConfigDto>> driverConfig(@AuthenticationPrincipal Driver d) {
         return ResponseEntity.ok(ApiResponse.ok(push.config(RecipientType.DRIVER, d.getId())));
     }
 
     @PostMapping("/api/driver/push/token")
-    public ResponseEntity<ApiResponse<Void>> driverToken(@RequestAttribute(DriverAuthInterceptor.ATTR) Driver d,
+    public ResponseEntity<ApiResponse<Void>> driverToken(@AuthenticationPrincipal Driver d,
                                                          @Valid @RequestBody TokenRequest req,
                                                          @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String ua) {
         push.register(RecipientType.DRIVER, d.getId(), req.token(), req.platform(), req.deviceId(), ua);
@@ -97,7 +95,7 @@ public class PushController {
     }
 
     @PostMapping("/api/driver/push/unregister")
-    public ResponseEntity<ApiResponse<Void>> driverUnregister(@RequestAttribute(DriverAuthInterceptor.ATTR) Driver d,
+    public ResponseEntity<ApiResponse<Void>> driverUnregister(@AuthenticationPrincipal Driver d,
                                                               @Valid @RequestBody TokenOnly req) {
         push.unregister(RecipientType.DRIVER, d.getId(), req.token());
         return ResponseEntity.ok(ApiResponse.ok(null));
@@ -105,19 +103,19 @@ public class PushController {
 
     // ------------------------------------------------------------ DELETE (mobil klientlər üçün eyni əməliyyat)
     @DeleteMapping("/api/staff/push/token")
-    public ResponseEntity<ApiResponse<Void>> staffDelete(@RequestAttribute(StaffAuthInterceptor.ATTR) StaffUser me,
+    public ResponseEntity<ApiResponse<Void>> staffDelete(@AuthenticationPrincipal StaffUser me,
                                                          @Valid @RequestBody TokenOnly req) {
         return staffUnregister(me, req);
     }
 
     @DeleteMapping("/api/customer/push/token")
-    public ResponseEntity<ApiResponse<Void>> customerDelete(@RequestAttribute(CustomerAuthInterceptor.ATTR) Customer c,
+    public ResponseEntity<ApiResponse<Void>> customerDelete(@AuthenticationPrincipal Customer c,
                                                             @Valid @RequestBody TokenOnly req) {
         return customerUnregister(c, req);
     }
 
     @DeleteMapping("/api/driver/push/token")
-    public ResponseEntity<ApiResponse<Void>> driverDelete(@RequestAttribute(DriverAuthInterceptor.ATTR) Driver d,
+    public ResponseEntity<ApiResponse<Void>> driverDelete(@AuthenticationPrincipal Driver d,
                                                           @Valid @RequestBody TokenOnly req) {
         return driverUnregister(d, req);
     }

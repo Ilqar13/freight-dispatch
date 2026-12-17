@@ -44,6 +44,7 @@ public class OrderService {
     private final IncidentService incidents;
     private final CustomerRepository customers;
     private final OrderEventService eventLog;
+    private final az.freight.pricing.QuoteService quotes;
 
     /** Dispetçer sifariş yaradır (customerId ixtiyaridir, verilibsə müştəri aktiv olmalıdır). */
     @Transactional
@@ -55,12 +56,21 @@ public class OrderService {
                 throw new ApiException(HttpStatus.CONFLICT, "Müştəri aktiv deyil (təsdiq gözləyir və ya bloklanıb)");
             }
         }
-        return doCreate(dto, dto.getCustomerId());
+        return doCreate(dto, dto.getCustomerId(), e -> quotes.applyForStaff(e, dto));
     }
 
     /** Müştəri portalından: müştəri məlumatı serverdən götürülür, müştəri aktiv olmalıdır. */
     @Transactional
     public OrderDto createForCustomer(OrderDto dto, Customer c) {
+        return createForCustomer(dto, c, null);
+    }
+
+    /**
+     * {@code approvedDiscount}: yalnız serverin öz kodu (köməkçi) verir, artıq limitə salınıb.
+     * Portaldan gələn sifarişdə null: endirim tarixçəyə görə avtomatik. Qiyməti müştəri təyin edə bilməz.
+     */
+    @Transactional
+    public OrderDto createForCustomer(OrderDto dto, Customer c, Double approvedDiscount) {
         if (c.getStatus() == CustomerStatus.PENDING) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Hesabınız hələ təsdiqlənməyib. Dispetçer təsdiq etdikdən sonra sifariş verə bilərsiniz");
         }
@@ -72,13 +82,15 @@ public class OrderService {
         if (dto.getContactPhone() == null || dto.getContactPhone().isBlank()) dto.setContactPhone(c.getPhone());
         if (dto.getContactEmail() == null || dto.getContactEmail().isBlank()) dto.setContactEmail(c.getEmail());
         dto.setTaxId(c.getTaxId() == null ? "" : c.getTaxId());
-        return doCreate(dto, c.getId());
+        dto.setPrice(null);
+        return doCreate(dto, c.getId(), e -> quotes.applyForCustomer(e, dto, c, approvedDiscount));
     }
 
-    private OrderDto doCreate(OrderDto dto, Long customerId) {
+    private OrderDto doCreate(OrderDto dto, Long customerId, java.util.function.Consumer<Order> pricing) {
         validate(dto);
         Order entity = mapper.toEntity(dto);
         entity.setCustomerId(customerId);
+        pricing.accept(entity);
         Order saved = repository.save(entity);
         // İnsana görünən nömrə: id yalnız saxlanandan sonra məlumdur
         saved.setOrderNo(String.format("166-%d-%05d", Year.now().getValue(), saved.getId()));
@@ -172,6 +184,7 @@ public class OrderService {
             incidents.closeOpenForOrder(id, null);
         }
         order.setStatus(target);
+        if (target == OrderStatus.DELIVERED) order.setDeliveredAt(java.time.Instant.now());   // hesabın tarixi
 
         String who = actor == null || actor.isBlank() ? "SYSTEM" : actor;
         String why = dto.getReason() == null || dto.getReason().isBlank() ? "" : " (" + dto.getReason().trim() + ")";
@@ -195,25 +208,9 @@ public class OrderService {
      */
     @Transactional(readOnly = true)
     public List<OrderDto> activeForTruck(Long truckId) {
-        Map<Long, Order> active = new LinkedHashMap<>();
-        for (Assignment a : assignments.findByTruckIdOrderByIdDesc(truckId)) {
-            if (active.containsKey(a.getOrderId())) {
-                continue;
-            }
-            Assignment latest = assignments.findTopByOrderIdOrderByIdDesc(a.getOrderId()).orElse(null);
-            if (latest == null || !latest.getTruckId().equals(truckId)) {
-                continue;
-            }
-            Order order = repository.findById(a.getOrderId()).orElse(null);
-            if (order == null) {
-                continue;
-            }
-            if (order.getStatus() == OrderStatus.TRUCK_ASSIGNED || order.getStatus() == OrderStatus.IN_TRANSIT
-                    || order.getStatus() == OrderStatus.BREAKDOWN) {
-                active.put(order.getId(), order);
-            }
-        }
-        return active.values().stream().map(mapper::toDto).toList();
+        return repository.findActiveForTruck(truckId,
+                        List.of(OrderStatus.TRUCK_ASSIGNED, OrderStatus.IN_TRANSIT, OrderStatus.BREAKDOWN))
+                .stream().map(mapper::toDto).toList();
     }
 
     /** Hansı statusdan hansına keçidə icazə var. */

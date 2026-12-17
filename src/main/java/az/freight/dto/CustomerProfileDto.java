@@ -37,4 +37,7 @@ public class CustomerProfileDto {
     /** Azərbaycan IBAN: AZ + 2 rəqəm + 4 hərf + 20 simvol. */
     @Pattern(regexp = "^$|AZ\\d{2}[A-Z]{4}[0-9A-Z]{20}$", message = "IBAN formatı yanlışdır (AZ21NABZ00000000137010001944)")
     private String bankAccount;
+
+    /** Optimistic locking: redaktədə geri göndərin; başqası dəyişibsə 409. */
+    private Long version;
 }

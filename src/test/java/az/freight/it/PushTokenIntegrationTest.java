@@ -35,9 +35,9 @@ class PushTokenIntegrationTest extends IntegrationTestBase {
     @DisplayName("Token qeyd olunur, başqa hesabla girişdə yeni sahibə keçir, yalnız sahibi silə bilər")
     void registerMoveUnregister() {
         long truckA = newTruck(37.50, 45.00);
-        String driverA = driverLogin(newDriver(truckA), "4321");
+        String driverA = driverLogin(newDriver(truckA), "654321");
         long truckB = newTruck(37.60, 45.10);
-        String driverB = driverLogin(newDriver(truckB), "4321");
+        String driverB = driverLogin(newDriver(truckB), "654321");
         String token = "test-fcm-token-" + next();
 
         ok(post("/api/driver/push/token", obj().put("token", token), DRIVER, driverA));
@@ -75,7 +75,7 @@ class PushTokenIntegrationTest extends IntegrationTestBase {
     @DisplayName("Mobil: platforma saxlanır, eyni cihazın yeni tokeni köhnəsini əvəz edir, DELETE ilə silinir")
     void mobileDevice() {
         long truck = newTruck(37.70, 45.20);
-        String driver = driverLogin(newDriver(truck), "4321");
+        String driver = driverLogin(newDriver(truck), "654321");
         String oldToken = "android-old-" + next();
         String newToken = "android-new-" + next();
         String device = "pixel-" + next();

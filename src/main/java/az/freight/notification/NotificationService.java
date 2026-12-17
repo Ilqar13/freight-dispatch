@@ -1,5 +1,6 @@
 package az.freight.notification;
 
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import az.freight.entity.Assignment;
 import az.freight.entity.Customer;
 import az.freight.entity.Driver;
@@ -126,6 +127,17 @@ public class NotificationService {
         }
     }
 
+    /** Sifariş hadisəsi olmayan xəbər müştəriyə (məs. canlı dəstəkdə operator cavab yazdı). */
+    public void customerAlert(long customerId, Long orderId, String kind, String title, String body) {
+        try {
+            NotificationDto n = store.insert(RecipientType.CUSTOMER, customerId, orderId, kind, title, body);
+            hub.publish(RecipientType.CUSTOMER, customerId, n);
+            push.notify(RecipientType.CUSTOMER, customerId, n);
+        } catch (RuntimeException ex) {
+            log.warn("Müştəri bildirişi göndərilmədi (müştəri #{}): {}", customerId, ex.getMessage());
+        }
+    }
+
     private void deliver(RecipientType type, Long recipientId, Long orderId, OrderEventLoggedEvent e, String title, String body) {
         NotificationDto n = store.insert(type, recipientId, orderId, e.type().name(), title, body);
         hub.publish(type, recipientId, n);   // tətbiq açıqdırsa: dərhal ekranda
@@ -176,8 +188,9 @@ public class NotificationService {
         };
     }
 
+    @SchedulerLock(name = "notifications-purge", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     @Scheduled(cron = "0 30 3 * * *")
-    void purge() {
+    public void purge() {
         int n = store.purgeOlderThanDays(keepDays);
         if (n > 0) log.info("{} köhnə bildiriş silindi", n);
     }

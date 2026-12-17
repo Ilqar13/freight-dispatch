@@ -7,4 +7,7 @@ import lombok.Setter;
 @Getter @Setter
 public class DriverUpdateDto extends DriverProfileDto {
     private boolean active = true;
+
+    /** Optimistic locking: redaktədə geri göndərin; başqası dəyişibsə 409. */
+    private Long version;
 }

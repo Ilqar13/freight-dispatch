@@ -1,6 +1,8 @@
 package az.freight.autopilot;
 
-import az.freight.config.StaffAuthInterceptor;
+import org.springframework.security.access.prepost.PreAuthorize;
+import az.freight.security.AuthAttributes;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import az.freight.dto.ApiResponse;
 import az.freight.entity.StaffUser;
 import jakarta.validation.Valid;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
  * </pre>
  */
 @RestController
+@PreAuthorize("hasRole('DISPATCHER')")
 @RequiredArgsConstructor
 public class AutopilotController {
 
@@ -27,13 +30,13 @@ public class AutopilotController {
     private final AutopilotKick kick;
 
     @GetMapping("/api/autopilot")
-    public ResponseEntity<ApiResponse<AutopilotDtos.Overview>> get(@RequestAttribute(StaffAuthInterceptor.ATTR) StaffUser me) {
+    public ResponseEntity<ApiResponse<AutopilotDtos.Overview>> get(@AuthenticationPrincipal StaffUser me) {
         return ResponseEntity.ok(ApiResponse.ok(admin.overview(me)));
     }
 
     @PutMapping("/api/autopilot")
-    public ResponseEntity<ApiResponse<AutopilotDtos.Overview>> update(@RequestAttribute(StaffAuthInterceptor.ATTR) StaffUser me,
-                                                                     @RequestAttribute(StaffAuthInterceptor.ACTOR) String actor,
+    public ResponseEntity<ApiResponse<AutopilotDtos.Overview>> update(@AuthenticationPrincipal StaffUser me,
+                                                                     @RequestAttribute(AuthAttributes.ACTOR) String actor,
                                                                      @Valid @RequestBody AutopilotDtos.UpdateRequest req) {
         return ResponseEntity.ok(ApiResponse.ok(admin.update(req, me, actor)));
     }
@@ -52,7 +55,7 @@ public class AutopilotController {
 
     @PutMapping("/api/order/{id}/manual")
     public ResponseEntity<ApiResponse<Void>> manual(@PathVariable long id,
-                                                    @RequestAttribute(StaffAuthInterceptor.ACTOR) String actor,
+                                                    @RequestAttribute(AuthAttributes.ACTOR) String actor,
                                                     @RequestBody AutopilotDtos.ManualRequest req) {
         admin.manual(id, req.manualOnly(), actor);
         return ResponseEntity.ok(ApiResponse.ok(null));

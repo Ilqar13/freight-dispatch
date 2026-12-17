@@ -62,6 +62,12 @@ public class OrderMapper {
         d.setCurrency(e.getCurrency());
         d.setPaymentMethod(e.getPaymentMethod());
         d.setPayer(e.getPayer());
+        d.setEstimatedPrice(e.getEstimatedPrice());
+        d.setDiscountPercent(e.getDiscountPercent());
+        d.setDiscountReason(e.getDiscountReason());
+        d.setPaymentStatus(e.getPaymentStatus());
+        d.setPaidAmount(e.getPaidAmount());
+        d.setPaidAt(e.getPaidAt());
         d.setInvoiceRequired(e.isInvoiceRequired());
 
         d.setStatus(e.getStatus());

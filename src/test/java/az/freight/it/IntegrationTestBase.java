@@ -114,6 +114,80 @@ public abstract class IntegrationTestBase {
         }
     }
 
+    /** Fayl hissəsi (multipart). */
+    protected record Part(String name, String fileName, String contentType, byte[] bytes) {
+        static Part text(String name, String value) {
+            return new Part(name, null, null, value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+
+    /** multipart/form-data POST (şəkil, səs, imza). */
+    protected Resp multipart(String path, String header, String token, Part... parts) {
+        try {
+            String boundary = "----it" + System.nanoTime();
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            for (Part p : parts) {
+                StringBuilder h = new StringBuilder("--").append(boundary).append("\r\n")
+                        .append("Content-Disposition: form-data; name=\"").append(p.name()).append('"');
+                if (p.fileName() != null) h.append("; filename=\"").append(p.fileName()).append('"');
+                h.append("\r\n");
+                if (p.contentType() != null) h.append("Content-Type: ").append(p.contentType()).append("\r\n");
+                h.append("\r\n");
+                out.write(h.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                out.write(p.bytes());
+                out.write("\r\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            out.write(("--" + boundary + "--\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                    .timeout(Duration.ofSeconds(20))
+                    .header("Accept", "application/json")
+                    .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(out.toByteArray()));
+            if (header != null && token != null) b.header(header, token);
+            HttpResponse<String> r = HTTP.send(b.build(), HttpResponse.BodyHandlers.ofString());
+            JsonNode node = r.body() == null || r.body().isBlank() ? json.createObjectNode() : json.readTree(r.body());
+            return new Resp(r.statusCode(), node, r.headers());
+        } catch (Exception e) {
+            throw new IllegalStateException("POST " + path + " alınmadı", e);
+        }
+    }
+
+    /** Fayl endirmək: status, baytlar və Content-Type. */
+    protected record Bytes(int status, byte[] body, String contentType) { }
+
+    protected Bytes download(String path, String header, String token) {
+        try {
+            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).timeout(Duration.ofSeconds(20)).GET();
+            if (header != null && token != null) b.header(header, token);
+            HttpResponse<byte[]> r = HTTP.send(b.build(), HttpResponse.BodyHandlers.ofByteArray());
+            return new Bytes(r.statusCode(), r.body(), r.headers().firstValue("Content-Type").orElse(""));
+        } catch (Exception e) {
+            throw new IllegalStateException("GET " + path + " alınmadı", e);
+        }
+    }
+
+    /** Ən kiçik etibarlı PNG (1x1). */
+    protected static byte[] png() {
+        return java.util.Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+    }
+
+    /** 16 kHz, 16-bit mono WAV: seconds saniyəlik sinus. */
+    protected static byte[] wav(double seconds) {
+        int rate = 16000;
+        int frames = (int) (rate * seconds);
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(44 + frames * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        b.put("RIFF".getBytes(java.nio.charset.StandardCharsets.US_ASCII)).putInt(36 + frames * 2)
+                .put("WAVE".getBytes(java.nio.charset.StandardCharsets.US_ASCII))
+                .put("fmt ".getBytes(java.nio.charset.StandardCharsets.US_ASCII)).putInt(16).putShort((short) 1).putShort((short) 1)
+                .putInt(rate).putInt(rate * 2).putShort((short) 2).putShort((short) 16)
+                .put("data".getBytes(java.nio.charset.StandardCharsets.US_ASCII)).putInt(frames * 2);
+        for (int i = 0; i < frames; i++) {
+            b.putShort((short) (Math.sin(i / 10.0) * 8000 * (i < frames / 2 ? 1 : 0.3)));
+        }
+        return b.array();
+    }
+
     protected Resp get(String path, String header, String token) {
         return call("GET", path, null, header, token);
     }
@@ -162,6 +236,18 @@ public abstract class IntegrationTestBase {
                 .data().path("token").asText();
     }
 
+    /** Təsdiqlənmiş (ACTIVE) yeni müştəri və onun tokeni. */
+    protected String activeCustomer() {
+        int n = next();
+        long id = ok(post("/api/customer/register", obj().put("customerType", "INDIVIDUAL").put("name", "Müştəri " + n)
+                .put("contactName", "Əlaqə " + n).put("email", "cust" + n + "@it.local")
+                .put("phone", String.format("+99470%07d", n)).put("password", "Musteri123"), null, null)).id();
+        ObjectNode c = (ObjectNode) ok(get("/api/customers/" + id, STAFF, adminToken())).data().deepCopy();
+        c.put("status", "ACTIVE");
+        ok(put("/api/customers/" + id, c, STAFF, adminToken()));
+        return customerLogin("cust" + n + "@it.local", "Musteri123");
+    }
+
     /** Admin yeni işçi yaradır və onun tokenini qaytarır. */
     protected String newStaff(String role) {
         int n = next();
@@ -185,7 +271,7 @@ public abstract class IntegrationTestBase {
         return id;
     }
 
-    /** Maşına bağlı sürücü. Qaytarır: giriş e-poçtu (PİN həmişə 4321). */
+    /** Maşına bağlı sürücü. Qaytarır: giriş e-poçtu (PİN həmişə 654321). */
     protected String newDriver(long truckId) {
         int n = next();
         String email = "driver" + n + "@it.local";
@@ -198,7 +284,7 @@ public abstract class IntegrationTestBase {
                 .put("experienceYears", 10)
                 .put("email", email)
                 .put("phone", String.format("+99455%07d", n))
-                .put("pin", "4321")
+                .put("pin", "654321")
                 .put("truckId", truckId);
         ok(post("/api/drivers", d, STAFF, adminToken()));
         return email;

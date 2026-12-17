@@ -31,4 +31,7 @@ public class DriverDto {
     private boolean adrCertified;
     private String notes;
     private Instant createdAt;
+
+    /** Optimistic locking: redaktədə geri göndərin; başqası dəyişibsə 409. */
+    private Long version;
 }

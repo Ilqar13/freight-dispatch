@@ -75,7 +75,7 @@ class LiveFeedIntegrationTest extends IntegrationTestBase {
     @DisplayName("Sürücü: maşınına sifariş təyin olunanda öz ekranında dərhal görünür")
     void driverSeesAssignment() throws Exception {
         long truck = newTruck(40.20, 46.20);
-        String driver = driverLogin(newDriver(truck), "4321");
+        String driver = driverLogin(newDriver(truck), "654321");
         long order = newOrder(40.21, 46.21, 40.60, 46.60);
 
         BlockingQueue<String> lines = stream("driver", DRIVER, driver);

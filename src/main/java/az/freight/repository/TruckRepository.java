@@ -19,6 +19,13 @@ public interface TruckRepository extends JpaRepository<Truck, Long> {
 
     Page<Truck> findByStatus(TruckStatus status, Pageable pageable);
 
+    long countByStatus(TruckStatus status);
+
+    /** GPS mövqeyi köhnə olan maşınlar (Grafana: sürücü tətbiqi bağlıdır və ya internet yoxdur). */
+    @Query("select count(t) from Truck t where t.status <> az.freight.enums.TruckStatus.MAINTENANCE "
+            + "and (t.positionUpdatedAt is null or t.positionUpdatedAt < :before)")
+    long countStalePositions(@Param("before") java.time.Instant before);
+
     Optional<Truck> findByPlate(String plate);
 
     boolean existsByVin(String vin);
