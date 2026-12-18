@@ -65,10 +65,13 @@ public class OrderController {
         return ResponseEntity.ok(ApiResponse.ok("Updated", service.updateStatus(id, dto, user)));
     }
 
-    /** Sifarişin tarixçəsi (ən yenisi əvvəldə). */
+    /** Sifarişin tarixçəsi (ən yenisi əvvəldə), səhifə-səhifə. */
     @GetMapping("/{id}/events")
-    public ResponseEntity<ApiResponse<List<OrderEventDto>>> events(@PathVariable Long id) {
+    public ResponseEntity<ApiResponse<List<OrderEventDto>>> events(@PathVariable Long id,
+                                                                   @RequestParam(defaultValue = "0") int page,
+                                                                   @RequestParam(defaultValue = "50") int size) {
         service.get(id);
-        return ResponseEntity.ok(ApiResponse.ok(eventService.list(id)));
+        Page<OrderEventDto> r = eventService.page(id, page, size);
+        return ResponseEntity.ok(ApiResponse.page(r.getContent(), r.getNumber(), r.getSize(), r.getTotalElements()));
     }
 }

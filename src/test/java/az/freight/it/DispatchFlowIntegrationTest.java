@@ -43,6 +43,12 @@ class DispatchFlowIntegrationTest extends IntegrationTestBase {
         assertThat(orderStatus(order)).isEqualTo("DELIVERED");
         assertThat(truckStatus(truck)).isEqualTo("FREE");
 
+        // Sürücünün tarixçəsi: çatdırdığı yük orada görünür
+        var hist = ok(get("/api/driver/orders/history", DRIVER, driver)).body();
+        assertThat(hist.get("total").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(hist.get("data").get(0).get("order").get("id").asLong()).isEqualTo(order);
+        assertThat(hist.get("data").get(0).get("order").get("status").asText()).isEqualTo("DELIVERED");
+
         // Bağlanmış sifarişin statusu dəyişmir
         assertThat(put("/api/order/" + order + "/status", obj().put("status", "CANCELLED"), STAFF, adminToken()).status())
                 .isEqualTo(409);
@@ -50,6 +56,15 @@ class DispatchFlowIntegrationTest extends IntegrationTestBase {
         // Tarixçə: yaradıldı → təyin → yola çıxdı → çatdırıldı
         String events = ok(get("/api/order/" + order + "/events", STAFF, adminToken())).data().toString();
         assertThat(events).contains("CREATED", "ASSIGNED", "STARTED", "DELIVERED");
+
+        // Səhifələmə: size=2 → 2 qeyd, ən yenisi əvvəldə, total hamısını sayır
+        var p0 = ok(get("/api/order/" + order + "/events?page=0&size=2", STAFF, adminToken())).body();
+        assertThat(p0.get("data").size()).isEqualTo(2);
+        assertThat(p0.get("data").get(0).get("id").asLong()).isGreaterThan(p0.get("data").get(1).get("id").asLong());
+        assertThat(p0.get("total").asLong()).isGreaterThanOrEqualTo(4);
+        var p1 = ok(get("/api/order/" + order + "/events?page=1&size=2", STAFF, adminToken())).body();
+        assertThat(p1.get("data").get(0).get("id").asLong())
+                .isLessThan(p0.get("data").get(1).get("id").asLong());
     }
 
     @Test

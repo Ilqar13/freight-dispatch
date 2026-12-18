@@ -3,6 +3,8 @@ package az.freight.repository;
 import az.freight.entity.Assignment;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -15,4 +17,9 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
 
     /** Sifarişin ən son təyinatı (ötürmə zamanı köhnə maşını tapmaq üçün). */
     Optional<Assignment> findTopByOrderIdOrderByIdDesc(Long orderId);
+
+    /** Sürücünün bütün reysləri (hansı maşında olmasından asılı olmayaraq). */
+    Page<Assignment> findByDriverId(Long driverId, Pageable pageable);
+
+    boolean existsByOrderIdAndDriverId(Long orderId, Long driverId);
 }

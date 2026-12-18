@@ -237,7 +237,7 @@ xülasəni təsdiqlədəndən sonra `create_order` aləti ilə sifarişi sistem�
 maşın təyin olunmamış sifarişi ləğv edir. Alətlər yalnız daxil olmuş müştərinin adından, adi servislərlə (eyni yoxlamalar) işləyir.
 
 İşə salmaq: Claude üçün `ANTHROPIC_API_KEY`; DeepSeek üçün `ASSISTANT_PROVIDER=deepseek` və `DEEPSEEK_API_KEY`
-(açarı koda yazmayın). Model: `ASSISTANT_MODEL` (default `claude-sonnet-5-5` / `deepseek-chat`). Endpoint: `POST /api/customer/assistant`, dəqiqədə ən çox 12 mesaj.
+(açarı koda yazmayın). Model: `ASSISTANT_MODEL` (default `claude-sonnet-5-5` / `deepseek-flash`; ikisi də şəkil qəbul edir). Endpoint: `POST /api/customer/assistant`, dəqiqədə ən çox 12 mesaj.
 Dəstəklənən şəhərlər `AssistantService.CITIES`-dədir; ünvan şəhər mərkəzinə bağlanır, dəqiq koordinatı dispetçer dəqiqləşdirir.
 
 ## İşçilər, rollar və saytın məzmunu (V105)

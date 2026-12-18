@@ -206,9 +206,9 @@ public class CustomerService {
     }
 
     @Transactional(readOnly = true)
-    public List<az.freight.dto.OrderEventDto> myOrderEvents(Customer c, Long orderId) {
+    public org.springframework.data.domain.Page<az.freight.dto.OrderEventDto> myOrderEvents(Customer c, Long orderId, int page, int size) {
         owned(c, orderId);
-        return eventLog.list(orderId);
+        return eventLog.page(orderId, page, size);
     }
 
     private Order owned(Customer c, Long orderId) {

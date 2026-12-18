@@ -54,6 +54,16 @@ public class DriverPortalController {
         return ResponseEntity.ok(ApiResponse.ok(portal.myOrders(driver)));
     }
 
+    /** Daşıdığım bütün yüklər (tarixçə), səhifə-səhifə. */
+    @GetMapping("/orders/history")
+    public ResponseEntity<ApiResponse<List<DriverOrderDto>>> history(
+            @AuthenticationPrincipal Driver driver,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        var r = portal.history(driver, page, size);
+        return ResponseEntity.ok(ApiResponse.page(r.getContent(), r.getNumber(), r.getSize(), r.getTotalElements()));
+    }
+
     @GetMapping("/orders/available")
     public ResponseEntity<ApiResponse<List<DriverOrderDto>>> available(
             @AuthenticationPrincipal Driver driver) {

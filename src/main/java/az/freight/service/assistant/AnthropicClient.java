@@ -22,7 +22,20 @@ class AnthropicClient extends HttpLlmClient {
     public Conversation start(String system, ArrayNode tools, List<ChatMessage> history) {
         ArrayNode messages = json.createArrayNode();
         for (ChatMessage m : history) {
-            messages.add(json.createObjectNode().put("role", m.role()).put("content", m.content()));
+            if (m.image() == null) {
+                messages.add(json.createObjectNode().put("role", m.role()).put("content", m.content()));
+            } else {
+                // data:image/jpeg;base64,XXXX → Claude-un image bloku
+                int comma = m.image().indexOf(',');
+                String mediaType = m.image().substring(5, m.image().indexOf(';'));
+                ArrayNode parts = json.createArrayNode();
+                ObjectNode src = parts.addObject().put("type", "image").putObject("source");
+                src.put("type", "base64").put("media_type", mediaType).put("data", m.image().substring(comma + 1));
+                parts.addObject().put("type", "text").put("text", m.content());
+                ObjectNode msg = json.createObjectNode().put("role", m.role());
+                msg.set("content", parts);
+                messages.add(msg);
+            }
         }
         return new Conversation() {
             @Override

@@ -1,6 +1,9 @@
 package az.freight.service;
 
 import az.freight.event.OrderEventLoggedEvent;
+import az.freight.factory.PageRequestFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
 import org.springframework.context.ApplicationEventPublisher;
 import az.freight.dto.OrderEventDto;
 import az.freight.entity.OrderEvent;
@@ -33,9 +36,17 @@ public class OrderEventService {
         publisher.publishEvent(new OrderEventLoggedEvent(e.getId(), orderId, type, e.getMessage(), e.getActor()));
     }
 
+    /** Ən yeni hadisələr əvvəldə, səhifə-səhifə (size ən çoxu 100). */
+    @Transactional(readOnly = true)
+    public Page<OrderEventDto> page(Long orderId, int page, int size) {
+        var req = PageRequestFactory.of(page, size, null, java.util.Set.of("id"), "id", Sort.Direction.DESC);
+        return repository.findByOrderId(orderId, req).map(mapper::toDto);
+    }
+
+    /** Sürücü reys kartı üçün: ən yeni 50 hadisə. */
     @Transactional(readOnly = true)
     public List<OrderEventDto> list(Long orderId) {
-        return repository.findByOrderIdOrderByIdDesc(orderId).stream().map(mapper::toDto).toList();
+        return page(orderId, 0, PageRequestFactory.DEFAULT_SIZE).getContent();
     }
 
     private static String cut(String s, int max) {

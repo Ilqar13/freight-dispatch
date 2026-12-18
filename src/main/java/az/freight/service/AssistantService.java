@@ -73,8 +73,18 @@ public class AssistantService {
         var list = fromFirstUser(req.getMessages());
         var last = list.get(list.size() - 1);
         // Təsdiq yalnız müştərinin bu sorğudakı son mesajına görə yoxlanılır; tarixçədəki köməkçi mesajlarına etibar edilmir
+        String image = "user".equals(last.getRole()) ? az.freight.service.assistant.AssistantImage.validate(req.getImage()) : null;
+        // Açıq-aydın kənar mövzu (riyaziyyat, kod, uzun yad mətn): modeli çağırmadan imtina
+        if ("user".equals(last.getRole()) && az.freight.service.assistant.TopicGuard.offTopic(last.getContent())) {
+            return response(c, az.freight.service.assistant.TopicGuard.REFUSAL, null);
+        }
         TurnContext ctx = new TurnContext(c, "user".equals(last.getRole()) ? last.getContent() : null, UUID.randomUUID().toString());
-        List<ChatMessage> history = list.stream().map(m -> new ChatMessage(m.getRole(), m.getContent())).toList();
+        // Şəkil yalnız son (cari) müştəri mesajına qoşulur; köhnə mesajların şəkli yenidən göndərilmir
+        List<ChatMessage> history = new java.util.ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            var m = list.get(i);
+            history.add(new ChatMessage(m.getRole(), m.getContent(), i == list.size() - 1 ? image : null));
+        }
         LlmClient.Conversation conv = llm.start(AssistantPrompt.system(c, ZonedDateTime.now(clock).withZoneSameInstant(BAKU)),
                 toolSchemas, history);
 
