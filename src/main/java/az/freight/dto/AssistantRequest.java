@@ -17,6 +17,13 @@ public class AssistantRequest {
     @Size(max = 30)
     private List<Msg> messages;
 
+    /**
+     * Müştərinin son mesajı ilə göndərdiyi şəkil: data:image/jpeg|png|webp;base64,... (brauzer kiçildir, ≤ 2 MB).
+     * Serverdə saxlanılmır, yalnız modelə ötürülür; tarixçədə yalnız mətn qalır.
+     */
+    @Size(max = 2_800_000)
+    private String image;
+
     @Data
     public static class Msg {
         @Pattern(regexp = "user|assistant")

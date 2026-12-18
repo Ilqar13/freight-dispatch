@@ -19,7 +19,12 @@ public interface LlmClient {
         void addToolResults(LlmTurn turn, List<ToolOutput> outputs);
     }
 
-    record ChatMessage(String role, String content) { }
+    /** @param image müştərinin bu mesajla göndərdiyi şəkil (data URL, yalnız cari mesajda); yoxdursa null */
+    record ChatMessage(String role, String content, String image) {
+        public ChatMessage(String role, String content) {
+            this(role, content, null);
+        }
+    }
 
     /** @param input JSON obyekti; model səhv JSON göndəribsə null */
     record ToolCall(String id, String name, JsonNode input) { }

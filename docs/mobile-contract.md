@@ -1,8 +1,19 @@
 # Freight Dispatch — Mobil API kontraktı (müştəri və sürücü tətbiqləri)
 
-Versiya: 2026-12-11 (09:20) · Backend: Spring Boot 3, `main` branch
+Versiya: 2026-12-17 · Backend: Spring Boot 3, `main` branch (serverdəki versiya: V117 miqrasiyası)
 
 **Son dəyişikliklər:**
+- 2026-12-17 (axşam) — §1.4: köməkçiyə şəkil göndərmək olar (`image` sahəsi). Yükdaşımadan kənar suallara server özü imtina cavabı qaytarır.
+- 2026-12-17 — serverə çıxan yeni funksiyalar əlavə olundu:
+  - parol bərpası (§1.2);
+  - sifarişi xəritədə izləmə, təhvil sübutu, rəy (§1.3);
+  - köməkçinin təsdiq kartı və canlı dəstək təklifi (§1.4);
+  - ünvan axtarışı (§1.5);
+  - ödəniş və hesablar (§1.6);
+  - operatorla canlı dəstək (§1.7);
+  - sürücünün təhvil sübutu (§2.5).
+
+  Bildiriş növləri (§3, §4.4), modellər (§5) və enum-lar (§6) da yeniləndi. §1.4-dəki təkrarlanan səs cədvəli silindi.
 - 2026-12-11 — §1.4 səs bölməsi genişləndirildi: başlıq, cavab formatı, ekran məntiqi (`enabled`/`tts`), timeout, səhvlər. API dəyişməyib.
 - 2026-12-10 13:00 — saat deyilməyən sifariş "gün ərzində" (§0.5); SSE 401/403 gövdəsiz (§3).
 
@@ -121,6 +132,11 @@ Cavab: `data` = `CustomerDto` (§5.3), **`status: "PENDING"`**.
 | POST | `/customer/logout` | — (başlıqda token) | `null` |
 | GET | `/customer/me` | — | `CustomerDto` |
 | PUT | `/customer/me` | qeydiyyat sahələri, **`password` və `phone` yox** (§1.1 cədvəli) | `CustomerDto` |
+| POST | `/customer/password/forgot` | `{ "email" }` (token lazım deyil) | `null`. E-poçt bazada olmasa da eyni cavab gəlir (kimin qeydiyyatda olduğu bilinməsin) |
+| POST | `/customer/password/reset` | `{ "token", "password" }` (token lazım deyil) | `null`. Bütün sessiyalar bağlanır, yenidən daxil olmaq lazımdır |
+
+Parol bərpası: e-poçtdakı link `https://app.<domen>/portal?reset=<token>` formasındadır və 30 dəqiqə etibarlıdır.
+Tətbiq bu linki deep link kimi tutursa, `token`-i götürüb yeni parol ekranını açsın. Tutmursa, link brauzerdə açılır və orada işləyir.
 
 ### 1.3 Sifarişlər
 
@@ -128,7 +144,7 @@ Cavab: `data` = `CustomerDto` (§5.3), **`status: "PENDING"`**.
 |---|---|---|
 | GET | `/customer/orders?page=0&size=50` | Yalnız öz sifarişləri, yenidən köhnəyə. `total` cəmi göstərir |
 | GET | `/customer/orders/{id}` | `OrderDto` |
-| GET | `/customer/orders/{id}/events` | Tarixçə: `OrderEventDto[]` (§5.6) |
+| GET | `/customer/orders/{id}/events?page=0&size=30` | Tarixçə: `OrderEventDto[]` (§5.6), ən yenisi əvvəldə, səhifələnmiş. `size` ən çoxu 100 (verilməsə 50). "Daha köhnələri" üçün `page`-i artır, `data.length` + əvvəlkilər `< total` olduqca. Yeni qeyd gələndə `page=0`-ı yenidən al və `id` ilə birləşdir (təkrarları at) |
 | POST | `/customer/orders` | Yeni sifariş (aşağıda) |
 | POST | `/customer/orders/{id}/cancel` | Gövdə (istəyə bağlı): `{ "reason": "..." }`. **Yalnız `status = CREATED`** olanda; maşın təyin olunubsa 409 |
 
@@ -171,6 +187,29 @@ CREATED ──(maşın təyin olundu)──▶ TRUCK_ASSIGNED ──(sürücü y
 
 Müştəri ekranında maşın və sürücü məlumatı göstərilmir (məxfilik) — yalnız status və tarixçə.
 
+**İzləmə, təhvil sübutu, rəy:**
+
+| Metod | Yol | Qeyd |
+|---|---|---|
+| GET | `/customer/orders/{id}/tracking` | `TrackingDto` (§5.7). Yalnız `TRUCK_ASSIGNED`, `IN_TRANSIT`, `BREAKDOWN` statuslarında `visible: true` olur |
+| GET | `/customer/orders/{id}/proof` | `ProofDto` (§5.8): yükləmə və boşaltma şəkilləri, alıcının imzası |
+| GET | `/customer/orders/{id}/proof/photos/{pid}` | **Şəkil faylı** (JSON yox, `image/*`). Başlıqda token lazımdır |
+| GET | `/customer/orders/{id}/proof/signature` | **İmza faylı** (PNG/JPEG) |
+| GET | `/customer/orders/{id}/rating` | `RatingDto` və ya `null` (hələ qiymətləndirilməyib) |
+| PUT | `/customer/orders/{id}/rating` | `{ "stars": 1-5, "comment": "..." }` (şərh ≤ 1000, istəyə bağlı). Yalnız `DELIVERED` olan öz sifarişinə, əks halda 409. Sonra dəyişmək olar |
+
+İzləmə ekranı:
+- Ekran açıq olanda hər **30 saniyədə** `tracking` sorğusu göndərin. Tətbiq fonda olanda göndərməyin.
+- `target: "PICKUP"` → "Maşın yükə gəlir", `"DEST"` → "Yükünüz yoldadır". `null` olanda maşın dayanıb (`BREAKDOWN`).
+- `etaAt` → "təxminən 14:20" (Bakı vaxtı), `km` → qalan məsafə.
+- `stale: true` → GPS 15 dəqiqədən köhnədir. Çatma vaxtı gəlmir, "Maşının yeri N dəqiqə əvvəl yenilənib" yazın.
+- Xəritədə yalnız `lat`/`lon` nöqtəsi göstərilir. Maşının nömrəsi və sürücü verilmir.
+
+Şəkil və imza faylları `Image.network(url, headers: {'X-Customer-Token': token})` ilə yüklənir (adi `<img>` linki işləmir).
+
+Rəy: `DELIVERED` push-u gələndə və ya sifariş kartında ⭐ göstərin.
+Bildirişlər siyahısında `DELIVERED` bildirişinin `rating` sahəsi doludursa, müştərinin verdiyi ulduzları göstərin.
+
 ### 1.4 AI köməkçi (çat)
 
 `POST /customer/assistant` — söhbət **tətbiqdə** saxlanılır, hər dəfə son mesajlar göndərilir (server yadda saxlamır).
@@ -183,6 +222,17 @@ Müştəri ekranında maşın və sürücü məlumatı göstərilmir (məxfilik)
 ] }
 ```
 
+- `image` (istəyə bağlı): **son** müştəri mesajına əlavə olunan şəkil, data URL kimi: `"data:image/jpeg;base64,..."`.
+  - Formatlar: JPEG, PNG, WebP. Ən çox 2 MB (base64-dən əvvəl).
+  - Göndərməzdən əvvəl 1600 px-ə kiçildin və JPEG 0.85 keyfiyyətində saxlayın: adətən 200–400 KB alınır.
+  - Səhvlər: böyük fayl → 413, uyğunsuz format → 415. Server faylın tipini baytlarına görə yoxlayır.
+  - Şəkil serverdə saxlanılmır və yalnız həmin mesajda modelə göndərilir. Sonrakı sorğularda onu təkrar göndərməyin.
+  - Mətnsiz şəkil göndəriləndə `content` boş ola bilməz. Məsələn `"Şəkil göndərdim"` yazın, ekranda isə göstərməyə bilərsiniz.
+  - Köməkçi nə edə bilir:
+    - yükün şəkli: növünü, ölçüsünü və təxmini çəkisini qiymətləndirir;
+    - qaimə: ünvanları və çəkini oxuyur;
+    - zərər şəkli: operatora yönləndirir (`support`).
+- Yükdaşımadan kənar suallar (riyaziyyat, kod, uzun ümumi mətn) modelə getmir. Server dərhal imtina cavabı qaytarır, cavabın forması adidir (`reply`).
 - `role`: `user` \| `assistant`; ən çox **30 mesaj**, hər biri ≤ **4000** simvol. Söhbət uzananda **son 30**-u göndərin; server əvvəldəki `assistant` mesajlarını özü atır.
 - Cavab `data`: `{ "reply": "...", "order": OrderDto|null, "ordersChanged": true|false }`.
   `ordersChanged: true` → sifariş siyahısını yenilə. `reply` markdown ola bilər (`**qalın**`, `- siyahı`).
@@ -206,13 +256,111 @@ Ekran məntiqi:
 - Səs yazısı: Flutter `record` paketi, AAC/m4a, mono, 16–44.1 kHz; 1 saniyədən qısa yazını göndərməyin.
 - Timeout: `transcribe` üçün ≥ 60 san (ilk sorğuda model yaddaşa yüklənir), `speak` üçün ≥ 30 san.
 - Səhvlər: 413 (fayl böyükdür), 422 (səs tanınmadı → "Yenidən danışın"), 429 (çox tez), 503 (səs xidməti işləmir → mətnlə davam).
+- `GET /speech` cavabında `live: bool` da var: serverdə Gemini Live canlı danışıq rejimi açıqdır. Mobil tətbiq üçün məcburi deyil, `false` kimi qəbul edin.
 
----|---|---|
-| GET | `/customer/assistant/speech` | `{ "enabled": bool, "tts": bool, "voice": "az-AZ-BanuNeural" }` — `enabled` = serverdə Whisper var; `tts` = cavabı səsləndirmək olar |
-| POST | `/customer/assistant/transcribe` | `multipart/form-data`, sahə adı **`audio`** (m4a/aac, webm/opus, ogg, wav; ≤ 5 MB, ≤ 120 san) → `{ "text": "..." }`. Dəqiqədə 10 |
-| POST | `/customer/assistant/speak` | `{ "text": "..." }` → **mp3 baytları** (`audio/mpeg`). ≤ 1500 simvol oxunur. Dəqiqədə 20 |
+**Cavabın tam forması:**
 
-Axın: səs yaz (Flutter `record` paketi, AAC/m4a, mono) → `transcribe` → mətni çat sahəsinə qoy (istifadəçi düzəldə bilsin) → `assistant` → `reply`-ı göstər və `tts: true` isə `speak` ilə oxu (`just_audio` / `audioplayers`).
+```json
+{ "reply": "...", "order": null, "ordersChanged": false,
+  "pending": { "id": "a1b2c3", "kind": "CREATE_ORDER", "summary": "Bakı → Gəncə, 12 t un, sabah, ~420 AZN", "expiresAt": "2026-12-17T10:30:00Z" },
+  "support": null }
+```
+
+| Sahə | Nə etməli |
+|---|---|
+| `pending` | Köməkçi sifariş və ya ləğv **layihəsi** hazırlayıb. `summary` ilə kart göstərin, iki düymə olsun: **Təsdiq et** və **İmtina**. `kind`: `CREATE_ORDER` \| `CANCEL_ORDER`. `expiresAt` keçəndə kartı gizlədin |
+| `support` | Köməkçi operatora qoşulmağı təklif edir (§1.7). "Canlı dəstəyə qoşul" düyməsini göstərin |
+
+| Metod | Yol | Qeyd |
+|---|---|---|
+| POST | `/customer/assistant/actions/{id}/confirm` | "Təsdiq et". Cavab: `AssistantResponse` (`order` dolu, `ordersChanged: true`). Müddət bitibsə 409 |
+| DELETE | `/customer/assistant/actions/{id}` | "İmtina". Cavab: `AssistantResponse` |
+| GET | `/customer/assistant/pending` | Açıq layihə və ya `null`. Çat ekranı açılanda çağırın: tətbiq bağlanıb-açılsa da kart itməsin |
+
+Müştəri çatda "bəli" yazsa da olar: köməkçi özü təsdiq edir. Kart isə bunu bir toxunuşla etmək üçündür.
+
+`support` təklifi: `{ topic, stage, orderId, orderNo, summary, ask }`.
+- `topic`: `PRICE` \| `DELIVERY` \| `DAMAGE` və ya `null`. `null` gəlsə müştəri üç düymədən birini seçsin: Qiymət / Çatdırılma / Zərər.
+- `ask: true` → əvvəlcə "Kömək edə bildim?" soruşun. Müştəri "Yox" desə, qoşulma düyməsini göstərin.
+
+---
+
+### 1.5 Ünvan axtarışı (sifariş forması üçün)
+
+| Metod | Yol | Qeyd |
+|---|---|---|
+| GET | `/customer/geo/search?q=Binəqədi bazarı&city=Bakı&limit=8` | `GeoPlace[]`. Yazdıqca çağırın, 300–400 ms gecikmə ilə (debounce) |
+| GET | `/customer/geo/reverse?lat=40.40&lon=49.86` | `GeoPlace`. Xəritədə nöqtə seçiləndə və ya "Mənim yerim" basılanda ünvan |
+| GET | `/customer/geo/areas?city=Bakı` | Şəhərin rayon və qəsəbələri: `[{ city, name, kind, lat, lon, aliases, approx }]` |
+
+`GeoPlace`: `{ label, address, lat, lon, city, area, precision: ADDRESS|AREA|CITY, source }`.
+`precision: CITY` və ya `AREA` olanda müştəriyə yazın ki, dəqiq nöqtəni xəritədə seçsin.
+
+### 1.6 Ödəniş və hesablar
+
+| Metod | Yol | Qeyd |
+|---|---|---|
+| GET | `/customer/payments/summary` | `{ total, overdue, termsDays, currency, cardEnabled, orders: [{ orderId, orderNo, status, amount, paymentMethod, deliveredAt, due }] }` — ödənilməmiş borc |
+| POST | `/customer/orders/{id}/pay` | Kartla ödəniş linki: `{ url, amount, currency, orderNo }` |
+| GET | `/customer/invoices?page=0&size=20` | `InvoiceRow[]` (§5.9), səhifələnmiş |
+| GET | `/customer/invoices/summary` | `{ debts: [{ currency, debt, overdue, invoices }], noPrice }` |
+| GET | `/customer/invoices/{orderId}` | `{ invoice: InvoiceRow, seller, buyer, service, payments[] }` — hesab-fakturanın tam məlumatı (PDF tətbiqdə yaradılır) |
+
+- **"Kartla ödə" düyməsi** yalnız bu şərtlərin hamısı ödənəndə görünsün: `cardEnabled: true`, sifariş ödənilməyib, `price` var, sifariş ləğv olunmayıb.
+- **Ödəniş səhifəsi** `url` ilə xarici brauzerdə və ya `WebView`-də açılır. Ödənişdən sonra provayder `https://app.<domen>/?payment=success|failed` ünvanına qaytarır.
+- **Nəticəni** həmin ünvana görə yox, serverdən götürün: `GET /customer/orders/{id}`, `paymentStatus: "PAID"`. Bundan əlavə `PAYMENT` dəyişikliyi gəlir (§3).
+- **Sifarişin ödəniş sahələri:**
+  - `paymentStatus`: `UNPAID` | `PARTIAL` | `PAID`;
+  - `paidAt`;
+  - `discountPercent` və `discountReason`: köməkçinin verdiyi endirim.
+- **Borc** çatdırılmadan sonra `termsDays` gün ərzində ödənilməlidir. Bu müddət keçəndə borc `overdue` olur.
+
+### 1.7 Canlı dəstək (operatorla yazışma)
+
+Müraciət köməkçinin `support` təklifindən (§1.4) açılır. Müştərinin eyni anda yalnız **bir** açıq müraciəti ola bilər.
+
+| Metod | Yol | Gövdə / qeyd |
+|---|---|---|
+| POST | `/customer/support` | `{ "topic": "PRICE", "stage": null, "orderId": 42, "summary": "..." }` — təklifdəki sahələr olduğu kimi. Açıq müraciət varsa onu qaytarır |
+| GET | `/customer/support/current` | Açıq müraciət və ya `null`. Çat ekranı açılanda: açıq müraciət varsa köməkçi yox, operator söhbəti göstərilir |
+| GET | `/customer/support/{id}` | `CustomerTicket` (§5.10) |
+| POST | `/customer/support/{id}/messages` | `{ "text": "..." }` (≤ 2000) |
+| POST | `/customer/support/{id}/images` | multipart: `image` (+ istəyə bağlı `text`). JPEG/PNG/WebP, ≤ 8 MB. Göndərməzdən əvvəl 1600 px-ə kiçildin |
+| POST | `/customer/support/{id}/videos` | multipart: `video` (+ `text`). MP4/MOV/WebM/3GP, ≤ 50 MB |
+| POST | `/customer/support/{id}/voices` | multipart: `audio`. WAV (16-bit PCM), WebM, Ogg, M4A, ≤ 6 MB |
+| POST | `/customer/support/{id}/seen` | `{ "lastId": 125, "active": true }` |
+| POST | `/customer/support/{id}/close` | Müştəri söhbəti bitirir |
+| GET | `/customer/support/{id}/images|videos|voices/{mediaId}` | Fayl (JSON yox). Başlıqda token lazımdır |
+
+Bütün yazma sorğuları yenilənmiş `CustomerTicket` qaytarır. Müraciət bağlanıbsa 409 gəlir.
+
+Ekran məntiqi:
+
+| `status` | Göstər |
+|---|---|
+| `WAITING` | "Operator gözlənilir". `queuePosition` (növbədə neçəncidir) və `operatorsOnline`. `false` → "Hazırda onlayn operator yoxdur, ilk boşalan cavab verəcək" |
+| `ACTIVE` | "Operator: `operatorName`" və yazışma |
+| `CLOSED` | `resolution` (nəticə) və "Köməkçiyə qayıt" düyməsi |
+
+Yeni mesajları necə almaq olar:
+- **SSE ilə:** `change` hadisəsində `entity: "SUPPORT"` gələndə `GET /support/{id}` çağırın (§3).
+- **SSE olmadan:** söhbət ekranı açıq olanda hər 3–5 saniyədə `GET /support/{id}` çağırın.
+
+`seen` sorğusu:
+- Söhbət ekranı açıq olanda hər **20 saniyədə** göndərin: `active: true` və son mesajın `id`-si.
+- Müştəri son 30 saniyədə aktiv deyilsə, operatorun cavabı `SUPPORT` bildirişi və push kimi gəlir.
+- Ekran açıqdırsa push gəlmir.
+
+Mesajlarda `sender`:
+
+| Dəyər | Kim yazıb | Necə göstərilsin |
+|---|---|---|
+| `CUSTOMER` | Müştəri | Sağda |
+| `STAFF` | Operator | Solda, `senderName` ilə |
+| `SYSTEM` | Sistem | Mərkəzdə, boz |
+
+Səs mesajında `voice: { seconds, peaks, transcript, transcriptStatus }` gəlir.
+`peaks` dalğa formasını çəkmək üçündür, `transcript` səsin mətnə çevrilmiş halıdır.
 
 ---
 
@@ -235,6 +383,7 @@ Sürücü hesabını **dispetçer** yaradır (qeydiyyat yoxdur). `driver.active 
 | GET | `/driver/orders` | `DriverOrderDto[]` | Mənim **aktiv** reyslərim (+ açıq nasazlığı olan reys). Tarixçə yoxdur |
 | GET | `/driver/orders/available` | `DriverOrderDto[]` | Boş yük hovuzu: yalnız maşın **FREE** olanda, maşına uyğun olanlar, yaxından uzağa (`distanceKm`). Maşın məşğuldursa boş siyahı |
 | GET | `/driver/orders/{id}` | `DriverOrderDto` (`events` daxil) | Reys mənim deyilsə və hovuzda da deyilsə 403 |
+| GET | `/driver/orders/history?page=0&size=20` | Daşıdığım bütün yüklər, ən yenisi əvvəldə: `DriverOrderDto[]` (`order` + həmin reysin `assignment`-i), səhifələnmiş (`total`). Sürücü maşın dəyişsə də köhnə reysləri burada qalır | — |
 
 ### 2.3 Reys addımları
 
@@ -275,6 +424,23 @@ Hamısının gövdəsi boşdur, `breakdown` istisna:
 - Fonda göndərmək üçün Android foreground service + bildiriş lazımdır (batareya). Ən azı tətbiq açıq olanda göndərilsin.
 - Mövqe avtopilot (50 km radius), "ən yaxın boş yük" və dispetçer xəritəsi üçün istifadə olunur.
 
+### 2.5 Təhvil sübutu (şəkillər və imza)
+
+| Metod | Yol | Gövdə / qeyd |
+|---|---|---|
+| GET | `/driver/orders/{id}/proof` | `ProofDto` (§5.8) |
+| POST | `/driver/orders/{id}/proof/photos` | multipart: `stage` = `LOADING` \| `UNLOADING`, `image` (JPEG/PNG/WebP, ≤ 8 MB; əvvəlcə 1600 px-ə kiçildin). Hər mərhələdə ən çox 10 şəkil. Şəklə maşının o anki GPS yeri yazılır |
+| DELETE | `/driver/orders/{id}/proof/photos/{pid}` | Öz şəklini silmək. Sifariş bağlanandan sonra mümkün deyil (409) |
+| POST | `/driver/orders/{id}/proof/signature` | multipart: `receiverName`, `image` (imza PNG, ≤ 2 MB) **və ya** `refusalReason` (alıcı imzalamır), istəyə bağlı `remark`. Yalnız `IN_TRANSIT`-də |
+| GET | `/driver/orders/{id}/proof/photos/{pid}`, `/proof/signature` | Fayl (token başlıqda) |
+
+Axın:
+1. **"Yola çıx"** basılanda yükləmə şəkillərini çəkdirin, sonra `start` göndərin.
+2. **"Çatdırdım"** basılanda boşaltma şəkillərini çəkdirin, alıcının imzasını alın (və ya imzalamamasının səbəbini yazın), sonra `deliver` göndərin.
+
+Serverdə `PROOF_REQUIRED=true` olanda sübutsuz `start` / `deliver` **409** qaytarır. Mesajı göstərin və şəkil ekranına qaytarın.
+Hazırda bu rejim söndürülüb, amma tətbiq hər iki halda işləməlidir.
+
 ---
 
 ## 3. Bildirişlər (tətbiq içində)
@@ -297,7 +463,7 @@ event: change        data: { "entity": "ORDER", "id": 42, "orderId": 42, "truckI
 : ping                                                     ← hər 25 san (şərh sətri, bağlantı canlı)
 ```
 
-- `change` = "bu dəyişdi, ekranı yenilə" (məlumat yoxdur): `entity` ∈ `ORDER`, `ASSIGNMENT`, `ORDER_EVENT`, `INCIDENT`, `DRIVER`, `CUSTOMER`. Açıq ekranda `orderId` uyğun gəlirsə həmin sifarişi yenidən yüklə.
+- `change` = "bu dəyişdi, ekranı yenilə" (məlumat yoxdur): `entity` ∈ `ORDER`, `ASSIGNMENT`, `ORDER_EVENT`, `INCIDENT`, `DRIVER`, `CUSTOMER`, `PAYMENT` (ödəniş alındı), `PROOF` (təhvil şəkli/imza), `RATING`, `SUPPORT` (canlı dəstəkdə yeni mesaj və ya status). Tanımadığınız `entity`-ni nəzərə almayın. Açıq ekranda `orderId` uyğun gəlirsə həmin sifarişi yenidən yüklə.
 - Token etibarsızdırsa stream **gövdəsiz** 401/403 qaytarır (JSON yoxdur): yenidən qoşulmayın, giriş ekranına keçin.
 - Başlıqla qoşulur (`X-Customer-Token` / `X-Driver-Token`); Dart-da `http` ilə stream oxunur (EventSource başlıq göndərə bilmir).
 - Bağlantı qopsa 3–5 san sonra yenidən qoşul; qoşulanda `GET /notifications` ilə aradakıları götür.
@@ -351,6 +517,9 @@ Klikdə: `screen = order_details` → `orderId` ilə sifariş ekranı; əks hald
 | `REPLACEMENT_ASSIGNED` (əvəzedici maşın) | ✅ | ✅ (əvəzedici sürücüyə) |
 | `TRANSFERRED` (reys başqa maşına keçdi) | ✅ | ✅ |
 | `CANCELLED` | ✅ | ✅ (onun reysi idisə) |
+| `SUPPORT` (operator cavab verdi, müştəri söhbətdə deyil) | ✅ | — |
+
+`SUPPORT` push-una klikləndə çat ekranını açın. Orada operatorla söhbət görünür, çünki `GET /support/current` açıq müraciəti qaytarır.
 
 Server tərəfində Firebase söndürülübsə push getmir, amma §3 bildirişləri (baza + SSE) işləyir.
 
@@ -371,6 +540,7 @@ Server tərəfində Firebase söndürülübsə push getmir, amma §3 bildirişl�
 | `declaredValue`, `hazardous`, `unNumber`, `tempMin`, `tempMax`, `fragile`, `stackable`, `urgent` | | xüsusiyyətlər |
 | `needsLoadingHelp`, `needsUnloadingHelp`, `needsInsurance`, `specialInstructions` | | xidmətlər |
 | `price`, `currency` (`"AZN"`), `paymentMethod`, `payer`, `invoiceRequired` | | ödəniş |
+| `paymentStatus` (`UNPAID`\|`PARTIAL`\|`PAID`), `paidAt`, `discountPercent`, `discountReason`, `estimatedPrice` | | ödəniş vəziyyəti və endirim (yalnız oxumaq) |
 | `createdAt` | Instant | |
 | `manualOnly`, `autopilotNote` | | yalnız oxumaq üçün (dispetçer) |
 
@@ -394,7 +564,30 @@ Server tərəfində Firebase söndürülübsə push getmir, amma §3 bildirişl�
 
 - `OrderEventDto`: `id, orderId, type (OrderEventType), message, actor ("AVTOPILOT" = avtopilot), createdAt`
 - `IncidentDto`: `id, orderId, type, description, lat, lon, status (AWAITING_TRUCK|REPLACEMENT_ASSIGNED|CLOSED), attempts, lastAttemptAt`
-- `NotificationDto`: `id, orderId, orderNo, kind, title, body, createdAt`
+- `NotificationDto`: `id, orderId, orderNo, kind, title, body, createdAt, rating` — `rating: { stars, comment } | null` (yalnız müştərinin `DELIVERED` bildirişində, qiymətləndiribsə)
+
+### 5.7 `TrackingDto`
+
+`{ visible: bool, target: "PICKUP"|"DEST"|null, etaAt: Instant|null, km: double|null, updatedAt: Instant|null, stale: bool, lat, lon }`
+
+### 5.8 `ProofDto`
+
+`{ photos: [{ id, stage: LOADING|UNLOADING, lat, lon, createdAt }], signature: { receiverName, signed: bool, refusalReason, remark, createdAt } | null }`
+— `signed: false` → alıcı imzalamayıb, səbəb `refusalReason`-dadır.
+
+### 5.9 `RatingDto`, `InvoiceRow`
+
+- `RatingDto`: `orderId, stars (1-5), comment, createdAt, updatedAt`
+- `InvoiceRow`: `orderId, orderNo, invoiceNo, status, issuedOn (LocalDate), dueOn, amount, paid, remaining, currency, payer, customerId, customerName`
+  - `status` dəyərləri: `UNPAID`, `PARTIAL`, `PAID`, `OVERDUE` (son tarix keçib), `NO_PRICE` (qiymət hələ yazılmayıb).
+  - `amount` və `remaining` `null` ola bilər.
+
+### 5.10 `CustomerTicket` (canlı dəstək)
+
+`{ id, status: WAITING|ACTIVE|CLOSED, topic, stage, orderId, orderNo, summary, operatorName, queuePosition, operatorsOnline: bool, messages: MessageDto[], createdAt, closedAt, resolution }`
+
+`MessageDto`: `{ id, sender: CUSTOMER|STAFF|SYSTEM, senderName, body, imageId, videoId, videoSize, voice: { id, seconds, peaks, transcript, transcriptStatus: PENDING|DONE|EMPTY|FAILED|OFF } | null, createdAt }`.
+Şəkil, video və səs faylları `imageId` / `videoId` / `voice.id` ilə §1.7-dəki fayl ünvanlarından yüklənir.
 
 ---
 
@@ -411,6 +604,10 @@ Server tərəfində Firebase söndürülübsə push getmir, amma §3 bildirişl�
 | `TruckType` | `TENT`, `REFRIGERATED`, `TANKER`, `CONTAINER`, `FLATBED`, `BOX`, `DUMP` |
 | `TruckStatus` | `FREE`, `BUSY`, `MAINTENANCE` |
 | `IncidentType` | `ENGINE`, `TIRES`, `BRAKES`, `ELECTRICAL`, `COOLING`, `FUEL`, `ACCIDENT`, `OTHER` |
+| `PaymentStatus` (sifariş) | `UNPAID`, `PARTIAL`, `PAID` |
+| `InvoiceStatus` | `UNPAID`, `PARTIAL`, `PAID`, `OVERDUE`, `NO_PRICE` |
+| Dəstək `topic` / `stage` / `status` | `PRICE`, `DELIVERY`, `DAMAGE` / `LOADING`, `TRANSPORT`, `UNLOADING`, `EVACUATION` / `WAITING`, `ACTIVE`, `CLOSED` |
+| Sübut `stage` | `LOADING`, `UNLOADING` |
 | `OrderEventType` | `CREATED`, `ACCEPTED`, `ASSIGNED`, `STARTED`, `DELIVERED`, `CANCELLED`, `RELEASED`, `TRANSFERRED`, `BREAKDOWN`, `REPLACEMENT_SEARCH`, `REPLACEMENT_ASSIGNED`, `CARGO_PICKED_UP`, `NOTE` |
 
 Naməlum enum dəyəri gəlsə tətbiq çökməsin (gələcəkdə əlavə oluna bilər): `unknown` kimi göstər.
@@ -419,9 +616,16 @@ Naməlum enum dəyəri gəlsə tətbiq çökməsin (gələcəkdə əlavə oluna 
 
 ## 7. Tipik axınlar
 
-**Müştəri:** register → (PENDING ekranı) → login → `GET /me` (ACTIVE?) → push token → sifariş yarat (forma və ya köməkçi) → push `ASSIGNED` → `GET /orders/{id}` + `/events` → push `DELIVERED`.
+**Müştəri:**
+1. Qeydiyyat → "Hesabınız yoxlanılır" ekranı (`PENDING`).
+2. Giriş → `GET /me`: status `ACTIVE` olmalıdır → push tokeni göndər.
+3. Sifariş yarat: forma ilə və ya köməkçi ilə (`pending` kartı → **Təsdiq et**).
+4. Push `ASSIGNED` gəlir → `GET /orders/{id}` + `/events` + `/tracking` (xəritə).
+5. Push `DELIVERED` gəlir → `/proof` (şəkillər və imza) → ⭐ rəy (`PUT /rating`).
+6. Ödəniş: "Kartla ödə" (`/pay`) və ya "Hesablar" bölməsi.
+7. Problem olanda köməkçi `support` təklif edir → `POST /support` → operatorla yazışma.
 
-**Sürücü:** login → `GET /me` → push token → GPS göndərməyə başla → `GET /orders` (və `/orders/available`) → push `ASSIGNED` → `needsConfirm` → `confirm` → `start` → `deliver`. Yolda problem → `breakdown`; təmirdən sonra → `truck/repaired`.
+**Sürücü:** login → `GET /me` → push token → GPS göndərməyə başla → `GET /orders` (və `/orders/available`) → push `ASSIGNED` → `needsConfirm` → `confirm` → (yükləmə şəkilləri) → `start` → (boşaltma şəkilləri + imza) → `deliver`. Yolda problem → `breakdown`; təmirdən sonra → `truck/repaired`.
 
 ---
 

@@ -21,6 +21,10 @@ public class Assignment {
     @Column(name = "truck_id", nullable = false)
     private Long truckId;
 
+    /** Təyinat anında maşının sürücüsü — bazadakı trigger doldurur (V119). */
+    @Column(name = "driver_id", insertable = false, updatable = false)
+    private Long driverId;
+
     @Column(name = "distance_km", nullable = false)
     private double distanceKm;
 

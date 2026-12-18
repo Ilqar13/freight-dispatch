@@ -185,9 +185,18 @@ public class IncidentService {
         }
 
         if (best == null) {
-            eventLog.log(order.getId(), OrderEventType.REPLACEMENT_SEARCH,
-                    "Boş maşın tapılmadı, axtarış davam edir (cəhd " + inc.getAttempts() + ")", "SYSTEM");
-            log.info("Nasazlıq #{}: boş maşın yoxdur (cəhd {})", inc.getId(), inc.getAttempts());
+            // Axtarış hər 30 saniyədə təkrarlanır: hər cəhdi tarixçəyə yazsaq, bir gündə ~2900 sətir olur
+            // (müştəri və sürücü ekranında da). Yalnız ilk cəhd və sonra saatda bir dəfə yazılır.
+            int perHour = Math.max(1, 3600 / Math.max(1, props.replacementRetrySeconds()));
+            int n = inc.getAttempts();
+            if (n == 1) {
+                eventLog.log(order.getId(), OrderEventType.REPLACEMENT_SEARCH,
+                        "Yaxında boş maşın yoxdur, axtarış avtomatik davam edir", "SYSTEM");
+            } else if (n % perHour == 0) {
+                eventLog.log(order.getId(), OrderEventType.REPLACEMENT_SEARCH,
+                        "Boş maşın hələ tapılmayıb, axtarış " + (n / perHour) + " saatdır davam edir", "SYSTEM");
+            }
+            log.debug("Nasazlıq #{}: boş maşın yoxdur (cəhd {})", inc.getId(), n);
             return false;
         }
         assignReplacement(inc, order, best, bestPickup, bestOnward, bestScore, "AUTO",

@@ -101,11 +101,28 @@ public class DriverPortalService {
         return out;
     }
 
+    /** Daşıdığım bütün yüklər: sürücünün bütün təyinatları, ən yenisi əvvəldə (maşın dəyişsə də). */
+    @Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<DriverOrderDto> history(Driver driver, int page, int size) {
+        var req = az.freight.factory.PageRequestFactory.of(page, size, null, java.util.Set.of("id"), "id",
+                org.springframework.data.domain.Sort.Direction.DESC);
+        return assignments.findByDriverId(driver.getId(), req).map(a -> {
+            DriverOrderDto dto = new DriverOrderDto();
+            orders.findById(a.getOrderId()).ifPresent(o -> dto.setOrder(orderMapper.toDto(o)));
+            dto.setAssignment(assignmentMapper.toDto(a));
+            Assignment latest = assignments.findTopByOrderIdOrderByIdDesc(a.getOrderId()).orElse(null);
+            dto.setMine(latest != null && latest.getId().equals(a.getId()));
+            dto.setRescue(a.getKind() == AssignmentKind.REPLACEMENT);
+            return dto;
+        });
+    }
+
     @Transactional(readOnly = true)
     public DriverOrderDto detail(Driver driver, Long orderId) {
         Truck truck = requireTruck(driver);
         Order order = orders.findById(orderId).orElseThrow(() -> ResourceNotFoundException.of("Sifariş", orderId));
-        boolean mine = assignments.findByOrderId(orderId).stream().anyMatch(a -> a.getTruckId().equals(truck.getId()));
+        boolean mine = assignments.findByOrderId(orderId).stream().anyMatch(a -> a.getTruckId().equals(truck.getId()))
+                || assignments.existsByOrderIdAndDriverId(orderId, driver.getId());   // əvvəlki maşınında daşıdığı
         if (!mine && !(order.getStatus() == OrderStatus.CREATED && suits(truck, order))) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Bu sifariş sizə aid deyil");
         }

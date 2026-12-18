@@ -23,7 +23,17 @@ class OpenAiClient extends HttpLlmClient {
         ArrayNode messages = json.createArrayNode();
         messages.add(json.createObjectNode().put("role", "system").put("content", system));
         for (ChatMessage m : history) {
-            messages.add(json.createObjectNode().put("role", m.role()).put("content", m.content()));
+            if (m.image() == null) {
+                messages.add(json.createObjectNode().put("role", m.role()).put("content", m.content()));
+            } else {
+                // Şəkilli mesaj: content bloklar massividir (DeepSeek Flash, GPT-4o)
+                ArrayNode parts = json.createArrayNode();
+                parts.addObject().put("type", "text").put("text", m.content());
+                parts.addObject().put("type", "image_url").putObject("image_url").put("url", m.image());
+                ObjectNode msg = json.createObjectNode().put("role", m.role());
+                msg.set("content", parts);
+                messages.add(msg);
+            }
         }
         ArrayNode fnTools = json.createArrayNode();
         for (JsonNode t : tools) {

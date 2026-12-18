@@ -17,7 +17,7 @@ public final class LlmClients {
     }
 
     public static String defaultModel(String provider) {
-        return openAiStyle(provider) ? "deepseek-chat" : "claude-sonnet-5-5";
+        return openAiStyle(provider) ? "deepseek-flash" : "claude-sonnet-5-5";   // deepseek-flash: mətn + şəkil
     }
 
     public static String defaultUrl(String provider) {

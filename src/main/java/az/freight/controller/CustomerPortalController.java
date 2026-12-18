@@ -117,8 +117,11 @@ public class CustomerPortalController {
 
     @GetMapping("/orders/{id}/events")
     public ResponseEntity<ApiResponse<List<OrderEventDto>>> events(
-            @AuthenticationPrincipal Customer c, @PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.ok(service.myOrderEvents(c, id)));
+            @AuthenticationPrincipal Customer c, @PathVariable Long id,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        Page<OrderEventDto> r = service.myOrderEvents(c, id, page, size);
+        return ResponseEntity.ok(ApiResponse.page(r.getContent(), r.getNumber(), r.getSize(), r.getTotalElements()));
     }
 
     @PostMapping("/orders/{id}/cancel")
